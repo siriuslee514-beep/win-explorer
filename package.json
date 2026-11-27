@@ -1,0 +1,14 @@
+{
+  "name": "win-explorer",
+  "version": "1.1.0",
+  "private": true,
+  "author": "sorenli",
+  "repository": { "type": "git", "url": "https://github.com/siriuslee514-beep/win-explorer.git" },
+  "description": "Antigravity MCP App plugin: double-click files in chat to reveal them in Windows Explorer. Zero dependencies.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/smoke-test.mjs",
+    "dev": "node scripts/dev-host.mjs 5199 --dry-run",
+    "install-plugin": "powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1"
+  }
+}

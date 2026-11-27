@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>文件卡片</title>
+<style>/* Theme tokens: Antigravity host variables (SEP-1865 standard names) first, local fallbacks second. */
+:root {
+  --_bg: #ffffff; --_bg2: #f6f7f9; --_bg3: #eceef2; --_text: #1f2328; --_muted: #59636e; --_faint: #8b949e;
+  --_line: #e4e7eb; --_accent: #1a73e8; --_accent-bg: #e8f0fe; --_danger: #c5221f; --_success: #188038;
+  --_hover: rgba(31, 35, 40, .045); --_sel: rgba(26, 115, 232, .085); --_shadow: 0 1px 2px rgba(31, 35, 40, .06);
+  --_toast-bg: #202124; --_toast-text: #f1f3f4;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --_bg: #1e1f22; --_bg2: #25272b; --_bg3: #2f3237; --_text: #e3e3e3; --_muted: #a9aeb5; --_faint: #7f858d;
+  --_line: #34373c; --_accent: #8ab4f8; --_accent-bg: rgba(138, 180, 248, .15); --_danger: #f28b82; --_success: #81c995;
+  --_hover: rgba(255, 255, 255, .045); --_sel: rgba(138, 180, 248, .13); --_shadow: none;
+  --_toast-bg: #e8eaed; --_toast-text: #202124;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --_bg: #1e1f22; --_bg2: #25272b; --_bg3: #2f3237; --_text: #e3e3e3; --_muted: #a9aeb5; --_faint: #7f858d;
+    --_line: #34373c; --_accent: #8ab4f8; --_accent-bg: rgba(138, 180, 248, .15); --_danger: #f28b82; --_success: #81c995;
+    --_hover: rgba(255, 255, 255, .045); --_sel: rgba(138, 180, 248, .13); --_shadow: none;
+    --_toast-bg: #e8eaed; --_toast-text: #202124;
+    color-scheme: dark;
+  }
+}
+:root {
+  --bg: var(--color-background-primary, var(--_bg));
+  --bg2: var(--color-background-secondary, var(--_bg2));
+  --bg3: var(--color-background-tertiary, var(--_bg3));
+  --text: var(--color-text-primary, var(--_text));
+  --muted: var(--color-text-secondary, var(--_muted));
+  --faint: var(--color-text-tertiary, var(--_faint));
+  --line: var(--color-border-primary, var(--_line));
+  --accent: var(--color-text-info, var(--_accent));
+  --accent-bg: var(--color-background-info, var(--_accent-bg));
+  --danger: var(--color-text-danger, var(--_danger));
+  --success: var(--color-text-success, var(--_success));
+  --ring: var(--color-ring-primary, var(--_accent));
+  --hover: var(--_hover);
+  --sel: var(--_sel);
+  --font: var(--font-sans, "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif);
+  --mono: var(--font-mono, "Cascadia Mono", "Cascadia Code", Consolas, "Microsoft YaHei UI", monospace);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; padding: 0; }
+body {
+  font: 13px/1.45 var(--font);
+  color: var(--text);
+  background: transparent;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+button, input, select { font: inherit; color: inherit; }
+svg { display: block; flex: none; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  height: 24px; padding: 0 9px; border-radius: 6px; border: 1px solid transparent;
+  background: transparent; color: var(--muted); font-size: 12px; line-height: 1; white-space: nowrap;
+  cursor: pointer; transition: background-color .12s, color .12s, border-color .12s;
+}
+.btn:hover { background: var(--bg3); color: var(--text); }
+.btn:active { transform: translateY(.5px); }
+.btn:focus-visible, .icon-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.btn.primary { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+.btn.primary:hover { filter: brightness(.97); color: var(--accent); }
+.btn.outline { border-color: var(--line); color: var(--text); background: var(--bg); }
+.btn.outline:hover { background: var(--bg2); }
+.btn[disabled] { opacity: .45; pointer-events: none; }
+
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 7px; border: 0; background: transparent;
+  color: var(--muted); cursor: pointer; transition: background-color .12s, color .12s;
+}
+.icon-btn:hover { background: var(--bg3); color: var(--text); }
+.icon-btn[disabled] { opacity: .35; pointer-events: none; }
+.icon-btn.on { color: #e3a008; }
+
+.ficon { width: 20px; height: 20px; display: grid; place-items: center; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 10px; z-index: 50; max-width: calc(100% - 24px);
+  transform: translate(-50%, 6px); opacity: 0; pointer-events: none;
+  padding: 6px 12px; border-radius: 8px; background: var(--_toast-bg); color: var(--_toast-text);
+  font-size: 12px; line-height: 1.4; box-shadow: 0 4px 16px rgba(0, 0, 0, .18);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: opacity .16s, transform .16s;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.err { background: var(--danger); color: #fff; }
+
+/* Long paths: ellipsis at the start so the file name end stays visible. */
+.path {
+  font-family: var(--mono); font-size: 11px; color: var(--faint);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  direction: rtl; text-align: left;
+}
+.path > bdi { direction: ltr; unicode-bidi: isolate; }
+
+.tag {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 9px;
+  font-size: 11px; font-weight: 500; white-space: nowrap;
+}
+.tag.info { background: var(--accent-bg); color: var(--accent); }
+.tag.warn { background: rgba(197, 34, 31, .1); color: var(--danger); }
+.tag.muted { background: var(--bg3); color: var(--muted); }
+.tag.ok { background: var(--flash); color: var(--success); }
+
+/* Brief green pulse on the row an action just succeeded on. */
+:root { --flash: var(--color-background-success, rgba(24, 128, 56, .16)); }
+:root[data-theme="dark"] { --flash: var(--color-background-success, rgba(129, 201, 149, .2)); }
+.row.flash { animation: row-flash .9s ease-out; }
+@keyframes row-flash { from { background-color: var(--flash); } }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }</style>
+<style>
+  body { padding: 1px; }
+  .card { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; box-shadow: var(--_shadow); }
+
+  .head { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 7px 10px 7px 14px; border-bottom: 1px solid var(--line); }
+  .title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+  .title { font-weight: 650; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .head .tag { cursor: help; }
+  .head .btn.outline { height: 26px; padding: 0 10px; flex: none; }
+  .head .btn .short { display: none; }
+
+  .row {
+    display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px;
+    padding: 6px 10px 6px 14px; border-top: 1px solid var(--line); cursor: default; user-select: none; outline: none;
+  }
+  .row:first-child { border-top: 0; }
+  .row:hover { background: var(--hover); }
+  .row.sel { background: var(--sel); }
+  .row:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
+  .meta { min-width: 0; }
+  .line1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border-radius: 3px; }
+  .name:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+  .row.missing .name { cursor: default; color: var(--muted); text-decoration: none; }
+  .row.missing .ficon { opacity: .7; }
+  .size { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; min-width: 54px; text-align: right; white-space: nowrap; }
+  .actions { display: flex; gap: 2px; }
+  .actions .btn { height: 23px; padding: 0 8px; }
+  .btn.busy { opacity: .55; pointer-events: none; }
+
+  .skeleton .bar { height: 9px; border-radius: 4px; background: var(--bg3); animation: pulse 1.2s ease-in-out infinite; }
+  .skeleton .bar + .bar { margin-top: 6px; width: 70%; }
+  @keyframes pulse { 50% { opacity: .45; } }
+
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--faint); }
+  .link-btn { border: 0; background: none; padding: 2px 0; color: var(--accent); font-size: 12px; cursor: pointer; }
+  .link-btn:hover { text-decoration: underline; }
+  .empty { padding: 18px 14px; color: var(--muted); font-size: 12.5px; }
+  .empty.err { color: var(--danger); white-space: pre-wrap; }
+
+  @media (max-width: 560px) { .size { display: none; } .row { grid-template-columns: 20px minmax(0, 1fr) auto; } }
+  @media (max-width: 470px) { .head .btn .long { display: none; } .head .btn .short { display: inline; } .head .tag { display: none; } }
+  @media (max-width: 400px) {
+    .actions { display: none; }
+    .row:hover .actions, .row.sel .actions { display: flex; }
+    .row { grid-template-columns: 20px minmax(0, 1fr) auto; }
+  }
+</style>
+</head>
+<body>
+<div class="card" id="root" aria-busy="true">
+  <header class="head">
+    <div class="title-wrap">
+      <span class="title" id="title">正在加载文件…</span>
+      <span class="tag info" id="badge" title="双击任意一行：在资源管理器中弹出并选中该文件&#10;单击文件名：在 Antigravity 中预览">双击定位</span>
+    </div>
+    <button class="btn outline" id="openDir" disabled title="在资源管理器中打开这些文件所在的目录">
+      <span class="long">在资源管理器打开目录</span><span class="short">打开目录</span>
+    </button>
+  </header>
+  <div class="rows" id="rows" role="listbox" aria-label="文件列表"></div>
+  <footer class="foot" id="foot" hidden></footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>/* Small helpers shared by both views. */
+const U = (() => {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function size(n) {
+    if (n == null) return '';
+    const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let i = 0, v = n;
+    while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+    return `${i === 0 ? v : v.toFixed(v >= 100 ? 0 : 1)} ${u[i]}`;
+  }
+
+  const pad = n => String(n).padStart(2, '0');
+  function time(ms) {
+    if (!ms) return '';
+    const d = new Date(ms), now = new Date(), diff = (now - d) / 1000;
+    if (diff < 60) return '刚刚';
+    if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`;
+    const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    if (d.getTime() >= day) return `今天 ${hm}`;
+    if (d.getTime() >= day - 86400000) return `昨天 ${hm}`;
+    if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  /** Windows / POSIX path → file:// URI with every segment percent-encoded (中文、空格、#、% 都安全). */
+  function fileUri(p) {
+    if (!p) return '';
+    let s = String(p).replace(/\\/g, '/');
+    if (s.startsWith('//')) { // UNC
+      const [host, ...rest] = s.slice(2).split('/');
+      return `file://${host}/${rest.map(encodeURIComponent).join('/')}`;
+    }
+    const segs = s.split('/');
+    const out = segs.map((seg, i) => (i === 0 && /^[a-zA-Z]:$/.test(seg) ? seg.toUpperCase() : encodeURIComponent(seg))).join('/');
+    return /^[a-zA-Z]:/.test(s) ? `file:///${out}` : `file://${out.startsWith('/') ? '' : '/'}${out}`;
+  }
+
+  function basename(p) {
+    const parts = String(p || '').split(/[\\/]+/).filter(Boolean);
+    return parts.length ? parts[parts.length - 1] : String(p || '');
+  }
+
+  let toastTimer;
+  function toast(msg, isErr = false) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.title = msg;
+    el.classList.toggle('err', !!isErr);
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), isErr ? 4200 : 2200);
+  }
+
+  function flash(row) {
+    if (!row) return;
+    row.classList.remove('flash');
+    void row.offsetWidth; // restart the animation
+    row.classList.add('flash');
+  }
+
+  return { esc, size, time, fileUri, basename, toast, flash };
+})();</script>
+<script>/* File-type icons (inline SVG, no external assets) and UI glyphs. */
+const Icons = (() => {
+  const GROUPS = {
+    md: ['md', 'markdown', 'mdx', 'rst', 'adoc'],
+    text: ['txt', 'text', 'log', 'nfo', 'srt', 'vtt', 'diff', 'patch'],
+    code: ['js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'pyw', 'java', 'kt', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'go', 'rs', 'rb', 'php', 'swift', 'dart', 'lua', 'r', 'scala', 'sql', 'sh', 'bash', 'zsh', 'vue', 'svelte', 'css', 'scss', 'less', 'tex', 'bib', 'm', 'pl', 'zig', 'jl', 'graphql', 'proto'],
+    web: ['html', 'htm', 'xhtml', 'mhtml'],
+    config: ['json', 'jsonc', 'jsonl', 'ndjson', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'env', 'xml', 'lock', 'properties', 'gitignore', 'editorconfig'],
+    data: ['csv', 'tsv', 'parquet', 'db', 'sqlite', 'feather', 'arrow'],
+    sheet: ['xls', 'xlsx', 'xlsm', 'ods', 'numbers'],
+    doc: ['doc', 'docx', 'rtf', 'odt', 'pages', 'epub'],
+    slides: ['ppt', 'pptx', 'odp', 'key'],
+    pdf: ['pdf'],
+    image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'svg', 'tif', 'tiff', 'heic', 'avif'],
+    media: ['mp4', 'mov', 'mkv', 'avi', 'webm', 'mp3', 'wav', 'flac', 'm4a', 'aac', 'ogg'],
+    archive: ['zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2', 'xz', 'zst'],
+    exec: ['exe', 'msi', 'bat', 'cmd', 'ps1', 'psm1', 'com', 'lnk', 'appx', 'msix', 'dll'],
+    notebook: ['ipynb'],
+  };
+  const KIND = {};
+  for (const [k, exts] of Object.entries(GROUPS)) for (const e of exts) KIND[e] = k;
+
+  const COLORS = {
+    md: '#3b78e7', text: '#6e7781', code: '#7c5cd6', web: '#0f9fb8', config: '#d97b1f', data: '#1e8e3e',
+    sheet: '#1d7044', doc: '#2b5fb4', slides: '#d0461f', pdf: '#d93025', image: '#2f9e44', media: '#c2378a',
+    archive: '#a0723b', exec: '#57606a', notebook: '#f37626', file: '#8b949e', missing: '#9aa0a6',
+  };
+
+  function kindOf(f) {
+    if (!f) return 'file';
+    if (f.isDir) return 'folder';
+    if (f.exists === false) return 'missing';
+    return KIND[(f.ext || '').toLowerCase()] || 'file';
+  }
+
+  const page = (c, dashed) =>
+    `<path d="M6.2 2.75h7.3l5.75 5.6v11.4c0 .83-.67 1.5-1.5 1.5H6.2c-.83 0-1.5-.67-1.5-1.5V4.25c0-.83.67-1.5 1.5-1.5Z" fill="${c}" fill-opacity=".1" stroke="${c}" stroke-width="1.35"${dashed ? ' stroke-dasharray="2.2 1.8"' : ''}/>` +
+    `<path d="M13.4 2.9v4.2c0 .66.54 1.2 1.2 1.2h4.5" fill="none" stroke="${c}" stroke-width="1.35"/>`;
+
+  const GLYPH = {
+    md: c => `<path d="M8 12.6v4.8l2-2.2 2 2.2v-4.8M14.6 12.6v4.6m-1.6-1.6 1.6 1.7 1.6-1.7" fill="none" stroke="${c}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+    text: c => `<path d="M8 12.5h8M8 15.2h8M8 17.9h5" stroke="${c}" stroke-width="1.4" stroke-linecap="round"/>`,
+    code: c => `<path d="m10.2 12.4-2.4 2.6 2.4 2.6m3.6-5.2 2.4 2.6-2.4 2.6" fill="none" stroke="${c}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+    config: c => `<path d="M10.4 11.6c-1.3 0-1.3.8-1.3 1.5v.6c0 .6-.4 1-1 1 .6 0 1 .4 1 1v.6c0 .7 0 1.5 1.3 1.5m3.2-6.2c1.3 0 1.3.8 1.3 1.5v.6c0 .6.4 1 1 1-.6 0-1 .4-1 1v.6c0 .7 0 1.5-1.3 1.5" fill="none" stroke="${c}" stroke-width="1.35" stroke-linecap="round"/>`,
+    data: c => `<path d="M7.7 12h8.6v6.4H7.7zM7.7 15.2h8.6M12 12v6.4" fill="none" stroke="${c}" stroke-width="1.25"/>`,
+    sheet: c => `<rect x="7.4" y="11.6" width="9.2" height="6.8" rx="1" fill="${c}"/><path d="M9.6 13.2l2.6 3.6m0-3.6-2.6 3.6" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>`,
+    doc: c => `<rect x="7.4" y="11.6" width="9.2" height="6.8" rx="1" fill="${c}"/><path d="m9.2 13.3.9 3.4.9-2.4.9 2.4.9-3.4" fill="none" stroke="#fff" stroke-width="1" stroke-linejoin="round"/>`,
+    slides: c => `<rect x="7.4" y="11.6" width="9.2" height="6.8" rx="1" fill="${c}"/><path d="M10.5 16.8v-3.6h1.5a1.1 1.1 0 0 1 0 2.2h-1.5" fill="none" stroke="#fff" stroke-width="1.1"/>`,
+    pdf: c => `<rect x="7.2" y="12.4" width="9.6" height="5.2" rx="1.1" fill="${c}"/><path d="M9 16.2v-2.4h.8a.75.75 0 0 1 0 1.5H9m3-1.5v2.4h.6c.7 0 1.1-.5 1.1-1.2s-.4-1.2-1.1-1.2zm3 2.4v-2.4h1.3m-1.3 1.1h1" fill="none" stroke="#fff" stroke-width=".8"/>`,
+    archive: c => `<path d="M11.2 3.2v1.4h1.6v1.4h-1.6v1.4h1.6v1.4h-1.6v1.4h1.6" fill="none" stroke="${c}" stroke-width="1.2"/><rect x="10.4" y="12" width="3.2" height="4" rx=".8" fill="none" stroke="${c}" stroke-width="1.3"/>`,
+    media: c => `<path d="M10.2 12.2v5.6l4.6-2.8z" fill="${c}"/>`,
+    exec: c => `<rect x="7.2" y="11.6" width="9.6" height="6.8" rx="1.2" fill="none" stroke="${c}" stroke-width="1.3"/><path d="m9.2 13.8 1.5 1.3-1.5 1.3m2.6.2h2.4" fill="none" stroke="${c}" stroke-width="1.2" stroke-linecap="round"/>`,
+    notebook: c => `<circle cx="12" cy="15" r="2.6" fill="none" stroke="${c}" stroke-width="1.35"/><circle cx="12" cy="15" r=".9" fill="${c}"/>`,
+    file: () => '',
+    missing: c => `<path d="M10.3 13.3a1.8 1.8 0 1 1 2.5 1.7c-.5.2-.8.6-.8 1.1v.3" fill="none" stroke="${c}" stroke-width="1.3" stroke-linecap="round"/><circle cx="12" cy="18.1" r=".8" fill="${c}"/>`,
+  };
+
+  function file(kind, size = 20) {
+    const c = COLORS[kind] || COLORS.file;
+    let body;
+    if (kind === 'folder') {
+      body = '<path d="M3.2 6.6c0-1 .8-1.85 1.85-1.85h4.1l2.1 2.1h7.7c1 0 1.85.83 1.85 1.85v8.95c0 1-.83 1.85-1.85 1.85H5.05c-1.02 0-1.85-.83-1.85-1.85Z" fill="#f2c14e" stroke="#d6a32a" stroke-width="1.1"/>' +
+        '<path d="M3.2 9.4h17.6" stroke="#d6a32a" stroke-width="1.1" opacity=".55"/>';
+    } else if (kind === 'web') {
+      body = `<circle cx="12" cy="12" r="8.4" fill="${c}" fill-opacity=".1" stroke="${c}" stroke-width="1.4"/><path d="M3.8 12h16.4M12 3.7c2.5 2.4 2.5 14.2 0 16.6M12 3.7c-2.5 2.4-2.5 14.2 0 16.6" fill="none" stroke="${c}" stroke-width="1.25"/>`;
+    } else if (kind === 'image') {
+      body = `<rect x="3.4" y="4.4" width="17.2" height="15.2" rx="2.2" fill="${c}" fill-opacity=".1" stroke="${c}" stroke-width="1.4"/><circle cx="8.6" cy="9.3" r="1.6" fill="${c}"/><path d="m4.4 17.6 4.8-4.8 3.1 3.1 2.6-2.6 4.6 4.4" fill="none" stroke="${c}" stroke-width="1.4" stroke-linejoin="round"/>`;
+    } else {
+      body = page(c, kind === 'missing') + (GLYPH[kind] || GLYPH.file)(c);
+    }
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+  }
+
+  const s = (d, extra = '') => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}>${d}</svg>`;
+  const ui = {
+    back: s('<path d="M15 18l-6-6 6-6"/>'),
+    forward: s('<path d="M9 18l6-6-6-6"/>'),
+    up: s('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+    refresh: s('<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>'),
+    gear: s('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>'),
+    star: s('<path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8Z"/>'),
+    starOn: s('<path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8Z" fill="currentColor"/>'),
+    search: s('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'),
+    sparkle: s('<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9-1.9 5.1-1.9-5.1L5 10.5l5.1-1.9Z"/><path d="M18.5 16.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z"/>'),
+    folder: s('<path d="M3.5 7.2c0-1 .8-1.7 1.7-1.7h4l2 2h7.6c1 0 1.7.8 1.7 1.7v8.6c0 1-.8 1.7-1.7 1.7H5.2c-1 0-1.7-.8-1.7-1.7Z"/>'),
+    external: s('<path d="M14 4h6v6M20 4l-9 9M18 14v4.5c0 .8-.7 1.5-1.5 1.5h-11c-.8 0-1.5-.7-1.5-1.5v-11C4 6.7 4.7 6 5.5 6H10"/>'),
+    close: s('<path d="M6 6l12 12M18 6 6 18"/>'),
+    chevron: s('<path d="M9 6l6 6-6 6"/>'),
+    drive: s('<rect x="3.5" y="7" width="17" height="10" rx="2"/><path d="M7 13.5h.01M10.5 13.5h3"/>'),
+    home: s('<path d="M4 11 12 4.5 20 11M6.5 9.5V19h11V9.5"/>'),
+    attach: s('<path d="M20.5 11.5 12.4 19.6a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>'),
+    edit: s('<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>'),
+    openFolder: s('<path d="M3.5 18.5V7.2c0-1 .8-1.7 1.7-1.7h4l2 2h7.6c1 0 1.7.8 1.7 1.7V11"/><path d="M14 20h7m0 0v-7m0 7-7.5-7.5"/>'),
+    workspace: s('<rect x="3.5" y="7" width="17" height="12.5" rx="2"/><path d="M9 7V5.5c0-.8.7-1.5 1.5-1.5h3c.8 0 1.5.7 1.5 1.5V7M3.5 12.5h17"/>'),
+    clock: s('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  };
+
+  return { kindOf, file, ui, COLORS };
+})();</script>
+<script>/*
+ * Minimal MCP Apps (SEP-1865) view-side bridge — JSON-RPC 2.0 over window.parent.postMessage.
+ *   view → host : ui/initialize (request) · ui/notifications/initialized · tools/call · ui/update-model-context
+ *                 ui/notifications/size-changed · com.google.antigravity/toggle-aux-pane (Antigravity extension)
+ *   host → view : ui/notifications/tool-input · tool-result · tool-cancelled · host-context-changed · ping
+ * Register listeners with Host.on() BEFORE Host.connect() so the first tool-result is never missed.
+ */
+const Host = (() => {
+  const PROTOCOL_VERSION = '2026-01-26';
+  const inFrame = window.parent && window.parent !== window;
+  let seq = 0;
+  const pending = new Map();
+  const listeners = Object.create(null);
+  let caps = {}, ctx = {}, info = null, connected = false;
+
+  function post(msg) { if (inFrame) window.parent.postMessage(msg, '*'); }
+
+  function request(method, params, timeout = 30000) {
+    if (!inFrame) return Promise.reject(Object.assign(new Error('不在 Antigravity 宿主中运行'), { code: -32000 }));
+    const id = `wx-${++seq}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { pending.delete(id); reject(Object.assign(new Error(`${method} 超时`), { code: -32001 })); }, timeout);
+      pending.set(id, {
+        resolve: v => { clearTimeout(timer); resolve(v); },
+        reject: e => { clearTimeout(timer); reject(e); },
+      });
+      post({ jsonrpc: '2.0', id, method, params: params || {} });
+    });
+  }
+
+  function notify(method, params) { post({ jsonrpc: '2.0', method, params: params || {} }); }
+
+  function on(method, fn) { (listeners[method] ||= []).push(fn); }
+  function emit(method, params) {
+    for (const fn of listeners[method] || []) { try { fn(params); } catch (e) { console.error(e); } }
+  }
+
+  window.addEventListener('message', ev => {
+    if (ev.source !== window.parent) return;
+    const m = ev.data;
+    if (!m || typeof m !== 'object' || m.jsonrpc !== '2.0') return;
+    if (m.method === undefined) {                          // response to one of our requests
+      const p = pending.get(m.id);
+      if (!p) return;
+      pending.delete(m.id);
+      if (m.error) p.reject(Object.assign(new Error(m.error.message || 'RPC error'), { code: m.error.code, data: m.error.data }));
+      else p.resolve(m.result);
+      return;
+    }
+    if (m.id !== undefined && m.id !== null) {             // request from the host
+      if (m.method === 'ping' || m.method === 'ui/resource-teardown') post({ jsonrpc: '2.0', id: m.id, result: {} });
+      else post({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: `Method not found: ${m.method}` } });
+      emit(m.method, m.params || {});
+      return;
+    }
+    if (m.method === 'ui/notifications/host-context-changed') { ctx = { ...ctx, ...(m.params || {}) }; applyTheme(ctx); }
+    emit(m.method, m.params || {});
+  });
+
+  function applyTheme(c) {
+    const root = document.documentElement;
+    if (c.theme === 'dark' || c.theme === 'light') root.dataset.theme = c.theme;
+    const vars = c.styles && c.styles.variables;
+    if (vars && typeof vars === 'object') {
+      for (const [k, v] of Object.entries(vars)) if (k.startsWith('--') && v != null && v !== '') root.style.setProperty(k, String(v));
+    }
+    const fonts = c.styles && c.styles.css && c.styles.css.fonts;
+    if (fonts && !document.getElementById('host-fonts')) {
+      const st = document.createElement('style');
+      st.id = 'host-fonts';
+      st.textContent = fonts;
+      document.head.appendChild(st);
+    }
+  }
+
+  async function connect(appInfo) {
+    if (!inFrame) return false;
+    const res = await request('ui/initialize', { protocolVersion: PROTOCOL_VERSION, appInfo, appCapabilities: {} }, 15000);
+    caps = (res && res.hostCapabilities) || {};
+    ctx = (res && res.hostContext) || {};
+    info = (res && res.hostInfo) || null;
+    applyTheme(ctx);
+    notify('ui/notifications/initialized', {});
+    connected = true;
+    return true;
+  }
+
+  const textOf = r => ((r && r.content) || []).filter(c => c && c.type === 'text').map(c => c.text).join('\n').replace(/^错误:\s*/, '');
+
+  async function callTool(name, args) {
+    const r = await request('tools/call', { name, arguments: args || {} }, 60000);
+    if (r && r.isError) throw new Error(textOf(r) || `${name} 调用失败`);
+    return r;
+  }
+
+  /**
+   * Inline frames grow to the reported height (Antigravity caps at 800px); pane/global views ignore it.
+   * Measuring is synchronous (forces layout), so resizeNow() works even while Chromium throttles rendering of an
+   * off-screen or background frame — when ResizeObserver and requestAnimationFrame callbacks stall.
+   */
+  let resizeTarget = null, lastHeight = 0, resizeTimer = 0;
+  function resizeNow() {
+    if (!inFrame || !resizeTarget) return;
+    const h = Math.ceil(resizeTarget.getBoundingClientRect().bottom + parseFloat(getComputedStyle(document.body).marginBottom || 0) + 2);
+    if (h < 30 || Math.abs(h - lastHeight) < 1) return; // ignore pre-layout measurements (would collapse the frame)
+    lastHeight = h;
+    notify('ui/notifications/size-changed', { height: h });
+  }
+  function autoResize(el) {
+    if (!inFrame) return;
+    resizeTarget = el;
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resizeNow, 16); }).observe(el);
+    }
+    resizeNow();
+  }
+
+  return {
+    inFrame, connect, request, notify, on, callTool, textOf, autoResize, resizeNow,
+    get caps() { return caps; },
+    get context() { return ctx; },
+    get hostInfo() { return info; },
+    get connected() { return connected; },
+  };
+})();</script>
+<script>
+(() => {
+  const VERSION = '1.1.0';
+  const COLLAPSE_AT = 8, COLLAPSED_SHOW = 6;
+  const $ = id => document.getElementById(id);
+  const root = $('root'), rows = $('rows');
+  const S = { files: [], title: '', folder: null, state: {}, source: 'paths', loading: true, error: '', expanded: false, sel: -1, pending: [] };
+
+  // ── rendering ──────────────────────────────────────────────
+  function rowHtml(f, i) {
+    const kind = Icons.kindOf(f);
+    const missing = f.exists === false;
+    const tip = [f.path, f.summary, missing ? '（文件不存在）' : '双击：在资源管理器中定位 · 单击文件名：预览'].filter(Boolean).join('\n');
+    const size = f.isDir ? '文件夹' : missing ? '' : U.size(f.size);
+    return `<div class="row${missing ? ' missing' : ''}${i === S.sel ? ' sel' : ''}" role="option" tabindex="${i === Math.max(S.sel, 0) ? 0 : -1}" data-i="${i}" title="${U.esc(tip)}" aria-selected="${i === S.sel}">
+      <span class="ficon">${Icons.file(kind)}</span>
+      <div class="meta">
+        <div class="line1"><span class="name" data-act="preview">${U.esc(f.name)}</span>${missing ? '<span class="tag warn">不存在</span>' : ''}</div>
+        <div class="path"><bdi>${U.esc(f.path)}</bdi></div>
+      </div>
+      <span class="size">${U.esc(size)}</span>
+      <div class="actions">
+        <button class="btn primary" data-act="reveal" title="在资源管理器中弹出并选中">定位</button>
+        <button class="btn" data-act="open" title="${f.isDir ? '在资源管理器中打开文件夹' : '用合适的应用打开'}"${missing ? ' disabled' : ''}>打开</button>
+        <button class="btn" data-act="copy" title="复制完整路径">路径</button>
+      </div>
+    </div>`;
+  }
+
+  function render() {
+    renderBody();
+    Host.resizeNow(); // don't wait for ResizeObserver: it stalls while the frame is off-screen
+  }
+
+  function renderBody() {
+    root.setAttribute('aria-busy', String(S.loading));
+    $('title').textContent = S.title || (S.loading ? '正在加载文件…' : '文件');
+    $('title').title = S.title;
+    $('openDir').disabled = !S.folder;
+    $('openDir').title = S.folder ? `在资源管理器中打开：${S.folder}` : '';
+    const foot = $('foot');
+
+    if (S.error) {
+      rows.innerHTML = `<div class="empty err">${U.esc(S.error)}</div>`;
+      foot.hidden = true;
+      return;
+    }
+    if (S.loading) {
+      const n = Math.min(Math.max(S.pending.length, 2), 6);
+      rows.innerHTML = Array.from({ length: n }, (_, i) => `<div class="row skeleton"><span class="ficon">${Icons.file('file')}</span>
+        <div class="meta">${S.pending[i] ? `<div class="line1"><span class="name">${U.esc(U.basename(S.pending[i]))}</span></div><div class="path"><bdi>${U.esc(S.pending[i])}</bdi></div>` : '<div class="bar"></div><div class="bar"></div>'}</div><span></span><span></span></div>`).join('');
+      foot.hidden = true;
+      return;
+    }
+    if (!S.files.length) {
+      const emptyText = S.conversation && S.conversation.current ? '本会话还没有产出文件。'
+        : S.source === 'artifacts' || S.source === 'recent' ? '还没有找到会话产出文件。' : '没有可展示的文件。';
+      rows.innerHTML = `<div class="empty">${emptyText}</div>`;
+      foot.hidden = true;
+      return;
+    }
+    const collapsed = S.files.length > COLLAPSE_AT && !S.expanded;
+    const shown = collapsed ? S.files.slice(0, COLLAPSED_SHOW) : S.files;
+    rows.innerHTML = shown.map(rowHtml).join('');
+    const missing = S.files.filter(f => f.exists === false).length;
+    if (collapsed || S.files.length > COLLAPSE_AT || missing) {
+      foot.hidden = false;
+      foot.innerHTML = `<span>${S.files.length} 项${missing ? ` · <span style="color:var(--danger)">${missing} 个不存在</span>` : ''}</span>` +
+        (S.files.length > COLLAPSE_AT ? `<button class="link-btn" id="toggleMore">${collapsed ? `展开其余 ${S.files.length - COLLAPSED_SHOW} 项` : '收起'}</button>` : '');
+      const t = $('toggleMore');
+      if (t) t.onclick = () => { S.expanded = !S.expanded; render(); };
+    } else foot.hidden = true;
+  }
+
+  function applyResult(r) {
+    const sc = r && r.structuredContent;
+    S.loading = false;
+    if (!r || r.isError || !sc || !Array.isArray(sc.files)) {
+      S.error = Host.textOf(r) || '没有收到可展示的文件数据。';
+      render();
+      return;
+    }
+    Object.assign(S, { error: '', files: sc.files, title: sc.title || '', folder: sc.folder || null, state: sc.state || {}, source: sc.source || 'paths', conversation: sc.conversation || null, sel: -1 });
+    render();
+  }
+
+  // ── actions ────────────────────────────────────────────────
+  async function run(btn, fn, row) {
+    if (btn) btn.classList.add('busy');
+    try { await fn(); U.flash(row); } catch (e) { U.toast(e.message || String(e), true); } finally { if (btn) btn.classList.remove('busy'); }
+  }
+  const demo = msg => U.toast(`演示模式：${msg}`);
+
+  async function reveal(f) {
+    if (!Host.connected) return demo(`在资源管理器中定位 ${f.path}`);
+    const r = await Host.callTool('select_in_explorer', { path: f.path });
+    U.toast(Host.textOf(r) || '已在资源管理器中定位');
+  }
+  async function open(f) {
+    if (!Host.connected) return demo(`打开 ${f.path}`);
+    const r = await Host.callTool('open_path', { path: f.path });
+    U.toast(Host.textOf(r) || '已打开');
+  }
+  async function copy(f) {
+    if (Host.connected) {
+      try { await Host.callTool('copy_text', { text: f.path }); U.toast('已复制路径'); return; } catch {}
+    }
+    try { await navigator.clipboard.writeText(f.path); U.toast('已复制路径'); return; } catch {}
+    const ta = document.createElement('textarea');
+    ta.value = f.path; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    const okCopy = document.execCommand('copy');
+    ta.remove();
+    U.toast(okCopy ? '已复制路径' : '复制失败，请手动复制', !okCopy);
+  }
+  /** Single click on the name → preview inside Antigravity's side pane; falls back to opening it. */
+  async function preview(f) {
+    if (f.exists === false) return;
+    if (f.isDir) return primary(f);
+    if (!Host.connected) return demo(`在侧边栏预览 ${f.name}`);
+    try {
+      const r = await Host.request('com.google.antigravity/toggle-aux-pane', { tabType: 'fileView', uri: U.fileUri(f.path) }, 8000);
+      if (r && r.isError) throw new Error('aux pane refused');
+      return;
+    } catch { /* host has no side pane here, or not a previewable file */ }
+    await open(f);
+  }
+  /** Double-click: files → reveal; folders → user preference (open the folder, or select it in its parent). */
+  function primary(f) {
+    if (f.isDir && f.exists !== false && (S.state.folderDblClick || 'open') === 'open') return open(f);
+    return reveal(f);
+  }
+
+  // ── events ─────────────────────────────────────────────────
+  const fileAt = el => { const row = el.closest('.row[data-i]'); return row ? { row, f: S.files[+row.dataset.i] } : null; };
+  function select(i, focus) {
+    S.sel = i;
+    rows.querySelectorAll('.row[data-i]').forEach(r => {
+      const on = +r.dataset.i === i;
+      r.classList.toggle('sel', on);
+      r.setAttribute('aria-selected', on);
+      r.tabIndex = on ? 0 : -1;
+      if (on && focus) r.focus();
+    });
+  }
+
+  let clickTimer = null;
+  rows.addEventListener('mousedown', e => { if (e.detail > 1) e.preventDefault(); });
+  rows.addEventListener('click', e => {
+    const hit = fileAt(e.target);
+    if (!hit) return;
+    select(+hit.row.dataset.i);
+    const btn = e.target.closest('button[data-act]');
+    if (btn) {
+      const act = btn.dataset.act;
+      run(btn, () => (act === 'reveal' ? reveal(hit.f) : act === 'open' ? open(hit.f) : copy(hit.f)), hit.row);
+      return;
+    }
+    if (e.target.closest('.name[data-act="preview"]')) {
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(() => run(null, () => preview(hit.f)), 260); // wait: it may become a double-click
+    }
+  });
+  rows.addEventListener('dblclick', e => {
+    if (e.target.closest('button')) return;
+    const hit = fileAt(e.target);
+    if (!hit) return;
+    clearTimeout(clickTimer);
+    run(null, () => primary(hit.f), hit.row);
+  });
+  rows.addEventListener('keydown', e => {
+    const hit = fileAt(e.target);
+    if (!hit) return;
+    const i = +hit.row.dataset.i;
+    const max = rows.querySelectorAll('.row[data-i]').length - 1;
+    if (e.key === 'ArrowDown') { e.preventDefault(); select(Math.min(i + 1, max), true); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); select(Math.max(i - 1, 0), true); }
+    else if (e.key === 'Enter') { e.preventDefault(); run(null, () => primary(hit.f), hit.row); }
+    else if (e.key === ' ') { e.preventDefault(); run(null, () => preview(hit.f)); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') { e.preventDefault(); run(null, () => copy(hit.f), hit.row); }
+  });
+  $('openDir').addEventListener('click', e => run(e.currentTarget, async () => {
+    if (!S.folder) return;
+    if (!Host.connected) return demo(`在资源管理器中打开 ${S.folder}`);
+    const r = await Host.callTool('open_path', { path: S.folder });
+    U.toast(Host.textOf(r) || '已打开目录');
+  }));
+
+  // ── host wiring (listeners before connect) ─────────────────
+  Host.on('ui/notifications/tool-input', p => {
+    if (!S.loading) return;
+    const a = (p && p.arguments) || {};
+    S.pending = Array.isArray(a.paths) ? a.paths : [];
+    if (a.title) S.title = a.title;
+    render();
+  });
+  Host.on('ui/notifications/tool-result', applyResult);
+  Host.on('ui/notifications/tool-cancelled', p => { S.loading = false; S.error = `已取消${p && p.reason ? `：${p.reason}` : ''}`; render(); });
+
+  render();
+  if (!Host.inFrame) {
+    // Opened directly in a browser: show a demo so the layout can be checked without Antigravity.
+    const base = 'C:\\Users\\demo\\.gemini\\config\\plugins\\win-explorer';
+    const mk = (rel, size, extra = {}) => { const p = `${base}\\${rel}`; const name = U.basename(p); return { name, path: p, exists: true, isDir: false, size, ext: name.includes('.') ? name.split('.').pop() : '', ...extra }; };
+    applyResult({ structuredContent: { title: 'win-explorer 插件文件（双击即可在资源管理器中定位）', folder: base, files: [
+      mk('plugin.json', 606), mk('dist\\file-card.html', 38240), mk('dist\\locator-panel.html', 68890), mk('server\\index.mjs', 26419),
+      mk('rules\\AGENTS.md', 1024), mk('README.md', 714), mk('assets\\logo.svg', 1830), mk('报告 v1, 最终版.md', 0, { exists: false }),
+    ], state: { folderDblClick: 'open' } } });
+    return;
+  }
+  Host.connect({ name: 'win-explorer-file-card', version: VERSION })
+    .catch(e => { S.loading = false; S.error = `无法与 Antigravity 建立连接：${e.message}`; render(); })
+    .finally(() => Host.autoResize(root));
+})();
+</script>
+</body>
+</html>

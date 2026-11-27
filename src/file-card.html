@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>文件卡片</title>
+<style>/* @include shared/base.css */</style>
+<style>
+  body { padding: 1px; }
+  .card { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; box-shadow: var(--_shadow); }
+
+  .head { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 7px 10px 7px 14px; border-bottom: 1px solid var(--line); }
+  .title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+  .title { font-weight: 650; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .head .tag { cursor: help; }
+  .head .btn.outline { height: 26px; padding: 0 10px; flex: none; }
+  .head .btn .short { display: none; }
+
+  .row {
+    display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px;
+    padding: 6px 10px 6px 14px; border-top: 1px solid var(--line); cursor: default; user-select: none; outline: none;
+  }
+  .row:first-child { border-top: 0; }
+  .row:hover { background: var(--hover); }
+  .row.sel { background: var(--sel); }
+  .row:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
+  .meta { min-width: 0; }
+  .line1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border-radius: 3px; }
+  .name:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+  .row.missing .name { cursor: default; color: var(--muted); text-decoration: none; }
+  .row.missing .ficon { opacity: .7; }
+  .size { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; min-width: 54px; text-align: right; white-space: nowrap; }
+  .actions { display: flex; gap: 2px; }
+  .actions .btn { height: 23px; padding: 0 8px; }
+  .btn.busy { opacity: .55; pointer-events: none; }
+
+  .skeleton .bar { height: 9px; border-radius: 4px; background: var(--bg3); animation: pulse 1.2s ease-in-out infinite; }
+  .skeleton .bar + .bar { margin-top: 6px; width: 70%; }
+  @keyframes pulse { 50% { opacity: .45; } }
+
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--faint); }
+  .link-btn { border: 0; background: none; padding: 2px 0; color: var(--accent); font-size: 12px; cursor: pointer; }
+  .link-btn:hover { text-decoration: underline; }
+  .empty { padding: 18px 14px; color: var(--muted); font-size: 12.5px; }
+  .empty.err { color: var(--danger); white-space: pre-wrap; }
+
+  @media (max-width: 560px) { .size { display: none; } .row { grid-template-columns: 20px minmax(0, 1fr) auto; } }
+  @media (max-width: 470px) { .head .btn .long { display: none; } .head .btn .short { display: inline; } .head .tag { display: none; } }
+  @media (max-width: 400px) {
+    .actions { display: none; }
+    .row:hover .actions, .row.sel .actions { display: flex; }
+    .row { grid-template-columns: 20px minmax(0, 1fr) auto; }
+  }
+</style>
+</head>
+<body>
+<div class="card" id="root" aria-busy="true">
+  <header class="head">
+    <div class="title-wrap">
+      <span class="title" id="title">正在加载文件…</span>
+      <span class="tag info" id="badge" title="双击任意一行：在资源管理器中弹出并选中该文件&#10;单击文件名：在 Antigravity 中预览">双击定位</span>
+    </div>
+    <button class="btn outline" id="openDir" disabled title="在资源管理器中打开这些文件所在的目录">
+      <span class="long">在资源管理器打开目录</span><span class="short">打开目录</span>
+    </button>
+  </header>
+  <div class="rows" id="rows" role="listbox" aria-label="文件列表"></div>
+  <footer class="foot" id="foot" hidden></footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>/* @include shared/util.js */</script>
+<script>/* @include shared/icons.js */</script>
+<script>/* @include shared/bridge.js */</script>
+<script>
+(() => {
+  const VERSION = '__VERSION__';
+  const COLLAPSE_AT = 8, COLLAPSED_SHOW = 6;
+  const $ = id => document.getElementById(id);
+  const root = $('root'), rows = $('rows');
+  const S = { files: [], title: '', folder: null, state: {}, source: 'paths', loading: true, error: '', expanded: false, sel: -1, pending: [] };
+
+  // ── rendering ──────────────────────────────────────────────
+  function rowHtml(f, i) {
+    const kind = Icons.kindOf(f);
+    const missing = f.exists === false;
+    const tip = [f.path, f.summary, missing ? '（文件不存在）' : '双击：在资源管理器中定位 · 单击文件名：预览'].filter(Boolean).join('\n');
+    const size = f.isDir ? '文件夹' : missing ? '' : U.size(f.size);
+    return `<div class="row${missing ? ' missing' : ''}${i === S.sel ? ' sel' : ''}" role="option" tabindex="${i === Math.max(S.sel, 0) ? 0 : -1}" data-i="${i}" title="${U.esc(tip)}" aria-selected="${i === S.sel}">
+      <span class="ficon">${Icons.file(kind)}</span>
+      <div class="meta">
+        <div class="line1"><span class="name" data-act="preview">${U.esc(f.name)}</span>${missing ? '<span class="tag warn">不存在</span>' : ''}</div>
+        <div class="path"><bdi>${U.esc(f.path)}</bdi></div>
+      </div>
+      <span class="size">${U.esc(size)}</span>
+      <div class="actions">
+        <button class="btn primary" data-act="reveal" title="在资源管理器中弹出并选中">定位</button>
+        <button class="btn" data-act="open" title="${f.isDir ? '在资源管理器中打开文件夹' : '用合适的应用打开'}"${missing ? ' disabled' : ''}>打开</button>
+        <button class="btn" data-act="copy" title="复制完整路径">路径</button>
+      </div>
+    </div>`;
+  }
+
+  function render() {
+    renderBody();
+    Host.resizeNow(); // don't wait for ResizeObserver: it stalls while the frame is off-screen
+  }
+
+  function renderBody() {
+    root.setAttribute('aria-busy', String(S.loading));
+    $('title').textContent = S.title || (S.loading ? '正在加载文件…' : '文件');
+    $('title').title = S.title;
+    $('openDir').disabled = !S.folder;
+    $('openDir').title = S.folder ? `在资源管理器中打开：${S.folder}` : '';
+    const foot = $('foot');
+
+    if (S.error) {
+      rows.innerHTML = `<div class="empty err">${U.esc(S.error)}</div>`;
+      foot.hidden = true;
+      return;
+    }
+    if (S.loading) {
+      const n = Math.min(Math.max(S.pending.length, 2), 6);
+      rows.innerHTML = Array.from({ length: n }, (_, i) => `<div class="row skeleton"><span class="ficon">${Icons.file('file')}</span>
+        <div class="meta">${S.pending[i] ? `<div class="line1"><span class="name">${U.esc(U.basename(S.pending[i]))}</span></div><div class="path"><bdi>${U.esc(S.pending[i])}</bdi></div>` : '<div class="bar"></div><div class="bar"></div>'}</div><span></span><span></span></div>`).join('');
+      foot.hidden = true;
+      return;
+    }
+    if (!S.files.length) {
+      const emptyText = S.conversation && S.conversation.current ? '本会话还没有产出文件。'
+        : S.source === 'artifacts' || S.source === 'recent' ? '还没有找到会话产出文件。' : '没有可展示的文件。';
+      rows.innerHTML = `<div class="empty">${emptyText}</div>`;
+      foot.hidden = true;
+      return;
+    }
+    const collapsed = S.files.length > COLLAPSE_AT && !S.expanded;
+    const shown = collapsed ? S.files.slice(0, COLLAPSED_SHOW) : S.files;
+    rows.innerHTML = shown.map(rowHtml).join('');
+    const missing = S.files.filter(f => f.exists === false).length;
+    if (collapsed || S.files.length > COLLAPSE_AT || missing) {
+      foot.hidden = false;
+      foot.innerHTML = `<span>${S.files.length} 项${missing ? ` · <span style="color:var(--danger)">${missing} 个不存在</span>` : ''}</span>` +
+        (S.files.length > COLLAPSE_AT ? `<button class="link-btn" id="toggleMore">${collapsed ? `展开其余 ${S.files.length - COLLAPSED_SHOW} 项` : '收起'}</button>` : '');
+      const t = $('toggleMore');
+      if (t) t.onclick = () => { S.expanded = !S.expanded; render(); };
+    } else foot.hidden = true;
+  }
+
+  function applyResult(r) {
+    const sc = r && r.structuredContent;
+    S.loading = false;
+    if (!r || r.isError || !sc || !Array.isArray(sc.files)) {
+      S.error = Host.textOf(r) || '没有收到可展示的文件数据。';
+      render();
+      return;
+    }
+    Object.assign(S, { error: '', files: sc.files, title: sc.title || '', folder: sc.folder || null, state: sc.state || {}, source: sc.source || 'paths', conversation: sc.conversation || null, sel: -1 });
+    render();
+  }
+
+  // ── actions ────────────────────────────────────────────────
+  async function run(btn, fn, row) {
+    if (btn) btn.classList.add('busy');
+    try { await fn(); U.flash(row); } catch (e) { U.toast(e.message || String(e), true); } finally { if (btn) btn.classList.remove('busy'); }
+  }
+  const demo = msg => U.toast(`演示模式：${msg}`);
+
+  async function reveal(f) {
+    if (!Host.connected) return demo(`在资源管理器中定位 ${f.path}`);
+    const r = await Host.callTool('select_in_explorer', { path: f.path });
+    U.toast(Host.textOf(r) || '已在资源管理器中定位');
+  }
+  async function open(f) {
+    if (!Host.connected) return demo(`打开 ${f.path}`);
+    const r = await Host.callTool('open_path', { path: f.path });
+    U.toast(Host.textOf(r) || '已打开');
+  }
+  async function copy(f) {
+    if (Host.connected) {
+      try { await Host.callTool('copy_text', { text: f.path }); U.toast('已复制路径'); return; } catch {}
+    }
+    try { await navigator.clipboard.writeText(f.path); U.toast('已复制路径'); return; } catch {}
+    const ta = document.createElement('textarea');
+    ta.value = f.path; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    const okCopy = document.execCommand('copy');
+    ta.remove();
+    U.toast(okCopy ? '已复制路径' : '复制失败，请手动复制', !okCopy);
+  }
+  /** Single click on the name → preview inside Antigravity's side pane; falls back to opening it. */
+  async function preview(f) {
+    if (f.exists === false) return;
+    if (f.isDir) return primary(f);
+    if (!Host.connected) return demo(`在侧边栏预览 ${f.name}`);
+    try {
+      const r = await Host.request('com.google.antigravity/toggle-aux-pane', { tabType: 'fileView', uri: U.fileUri(f.path) }, 8000);
+      if (r && r.isError) throw new Error('aux pane refused');
+      return;
+    } catch { /* host has no side pane here, or not a previewable file */ }
+    await open(f);
+  }
+  /** Double-click: files → reveal; folders → user preference (open the folder, or select it in its parent). */
+  function primary(f) {
+    if (f.isDir && f.exists !== false && (S.state.folderDblClick || 'open') === 'open') return open(f);
+    return reveal(f);
+  }
+
+  // ── events ─────────────────────────────────────────────────
+  const fileAt = el => { const row = el.closest('.row[data-i]'); return row ? { row, f: S.files[+row.dataset.i] } : null; };
+  function select(i, focus) {
+    S.sel = i;
+    rows.querySelectorAll('.row[data-i]').forEach(r => {
+      const on = +r.dataset.i === i;
+      r.classList.toggle('sel', on);
+      r.setAttribute('aria-selected', on);
+      r.tabIndex = on ? 0 : -1;
+      if (on && focus) r.focus();
+    });
+  }
+
+  let clickTimer = null;
+  rows.addEventListener('mousedown', e => { if (e.detail > 1) e.preventDefault(); });
+  rows.addEventListener('click', e => {
+    const hit = fileAt(e.target);
+    if (!hit) return;
+    select(+hit.row.dataset.i);
+    const btn = e.target.closest('button[data-act]');
+    if (btn) {
+      const act = btn.dataset.act;
+      run(btn, () => (act === 'reveal' ? reveal(hit.f) : act === 'open' ? open(hit.f) : copy(hit.f)), hit.row);
+      return;
+    }
+    if (e.target.closest('.name[data-act="preview"]')) {
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(() => run(null, () => preview(hit.f)), 260); // wait: it may become a double-click
+    }
+  });
+  rows.addEventListener('dblclick', e => {
+    if (e.target.closest('button')) return;
+    const hit = fileAt(e.target);
+    if (!hit) return;
+    clearTimeout(clickTimer);
+    run(null, () => primary(hit.f), hit.row);
+  });
+  rows.addEventListener('keydown', e => {
+    const hit = fileAt(e.target);
+    if (!hit) return;
+    const i = +hit.row.dataset.i;
+    const max = rows.querySelectorAll('.row[data-i]').length - 1;
+    if (e.key === 'ArrowDown') { e.preventDefault(); select(Math.min(i + 1, max), true); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); select(Math.max(i - 1, 0), true); }
+    else if (e.key === 'Enter') { e.preventDefault(); run(null, () => primary(hit.f), hit.row); }
+    else if (e.key === ' ') { e.preventDefault(); run(null, () => preview(hit.f)); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') { e.preventDefault(); run(null, () => copy(hit.f), hit.row); }
+  });
+  $('openDir').addEventListener('click', e => run(e.currentTarget, async () => {
+    if (!S.folder) return;
+    if (!Host.connected) return demo(`在资源管理器中打开 ${S.folder}`);
+    const r = await Host.callTool('open_path', { path: S.folder });
+    U.toast(Host.textOf(r) || '已打开目录');
+  }));
+
+  // ── host wiring (listeners before connect) ─────────────────
+  Host.on('ui/notifications/tool-input', p => {
+    if (!S.loading) return;
+    const a = (p && p.arguments) || {};
+    S.pending = Array.isArray(a.paths) ? a.paths : [];
+    if (a.title) S.title = a.title;
+    render();
+  });
+  Host.on('ui/notifications/tool-result', applyResult);
+  Host.on('ui/notifications/tool-cancelled', p => { S.loading = false; S.error = `已取消${p && p.reason ? `：${p.reason}` : ''}`; render(); });
+
+  render();
+  if (!Host.inFrame) {
+    // Opened directly in a browser: show a demo so the layout can be checked without Antigravity.
+    const base = 'C:\\Users\\demo\\.gemini\\config\\plugins\\win-explorer';
+    const mk = (rel, size, extra = {}) => { const p = `${base}\\${rel}`; const name = U.basename(p); return { name, path: p, exists: true, isDir: false, size, ext: name.includes('.') ? name.split('.').pop() : '', ...extra }; };
+    applyResult({ structuredContent: { title: 'win-explorer 插件文件（双击即可在资源管理器中定位）', folder: base, files: [
+      mk('plugin.json', 606), mk('dist\\file-card.html', 38240), mk('dist\\locator-panel.html', 68890), mk('server\\index.mjs', 26419),
+      mk('rules\\AGENTS.md', 1024), mk('README.md', 714), mk('assets\\logo.svg', 1830), mk('报告 v1, 最终版.md', 0, { exists: false }),
+    ], state: { folderDblClick: 'open' } } });
+    return;
+  }
+  Host.connect({ name: 'win-explorer-file-card', version: VERSION })
+    .catch(e => { S.loading = false; S.error = `无法与 Antigravity 建立连接：${e.message}`; render(); })
+    .finally(() => Host.autoResize(root));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>文件定位</title>
+<style>/* @include shared/base.css */</style>
+<style>
+  html, body { height: 100%; }
+  body { background: var(--bg); overflow: hidden; }
+  .app { position: relative; display: flex; flex-direction: column; height: 100vh; min-height: 280px; max-width: 1180px; margin: 0 auto; }
+
+  .top { display: flex; align-items: center; gap: 4px; padding: 8px 8px 6px 10px; }
+  .seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--bg3); }
+  .seg button {
+    display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 11px; border: 0; border-radius: 6px;
+    background: transparent; color: var(--muted); font-size: 12.5px; cursor: pointer; transition: background-color .12s, color .12s;
+  }
+  .seg button:hover { color: var(--text); }
+  .seg button.on { background: var(--bg); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .1); }
+  .spacer { flex: 1; }
+
+  .toolbar { display: flex; align-items: center; gap: 2px; padding: 0 8px 6px; }
+  .pathbox {
+    flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; margin-left: 2px; padding: 0 3px;
+    border: 1px solid var(--line); border-radius: 7px; background: var(--bg2); cursor: text;
+  }
+  .pathbox:focus-within { border-color: var(--ring); background: var(--bg); }
+  .crumbs { display: flex; align-items: center; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 12.5px; }
+  .crumb { flex: none; max-width: 150px; padding: 2px 5px; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
+  .crumb:hover { background: var(--bg3); color: var(--text); }
+  .crumb.last { color: var(--text); font-weight: 600; flex: 0 1 auto; }
+  .crumb-sep { flex: none; color: var(--faint); font-size: 11px; }
+  #pathInput { flex: 1; min-width: 0; height: 26px; padding: 0 5px; border: 0; outline: 0; background: transparent; font-family: var(--mono); font-size: 12px; }
+
+  .conv-head { display: flex; align-items: center; gap: 6px; padding: 0 8px 6px; }
+  .conv-head .meta { flex: 1; min-width: 0; }
+  .conv-head .t { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .conv-head .s { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .chips { display: flex; gap: 4px; padding: 0 8px 6px; overflow-x: auto; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: none; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border: 1px solid var(--line);
+    border-radius: 12px; background: var(--bg); color: var(--muted); font-size: 12px; cursor: pointer; white-space: nowrap;
+  }
+  .chip svg { width: 13px; height: 13px; }
+  .chip:hover { background: var(--bg2); color: var(--text); }
+  .chip.on { border-color: transparent; background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+  .chip.fav svg { color: #e3a008; }
+  .chip.ws svg { color: var(--accent); }
+  .more-row { padding: 1px 12px 6px 42px; }
+  .link-btn { border: 0; background: none; padding: 2px 0; color: var(--accent); font-size: 12px; cursor: pointer; }
+  .link-btn:hover { text-decoration: underline; }
+
+  .filter { display: flex; align-items: center; gap: 6px; height: 28px; margin: 0 8px 6px; padding: 0 8px; border: 1px solid transparent; border-radius: 7px; background: var(--bg2); color: var(--faint); }
+  .filter:focus-within { border-color: var(--ring); background: var(--bg); }
+  .filter input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 12.5px; color: var(--text); }
+  .filter .icon-btn { width: 20px; height: 20px; }
+
+  .list { position: relative; flex: 1; overflow: auto; border-top: 1px solid var(--line); outline: none; overscroll-behavior: contain; }
+  .progress { position: sticky; top: 0; z-index: 3; height: 2px; overflow: hidden; }
+  .progress::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 35%; background: var(--accent); animation: slide 1s ease-in-out infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+
+  .section { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; padding: 9px 12px 4px; background: var(--bg); color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+  .row {
+    display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; column-gap: 10px;
+    min-height: 44px; padding: 5px 8px 5px 12px; cursor: default; user-select: none; outline: none;
+  }
+  .row:hover { background: var(--hover); }
+  .row.sel { background: var(--sel); }
+  .row:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
+  .meta { min-width: 0; }
+  .line1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 3px; }
+  .file .name { cursor: pointer; }
+  .file .name:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+  .dir .name { font-weight: 550; }
+  .sub { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rmeta { font-size: 11.5px; line-height: 1.35; color: var(--faint); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rmeta svg { color: var(--faint); }
+  .actions { display: none; gap: 2px; }
+  .actions .btn { height: 24px; padding: 0 8px; }
+  .actions .icon-btn { width: 24px; height: 24px; }
+  .row:hover .actions, .row.sel .actions { display: flex; }
+  .row:hover .rmeta, .row.sel .rmeta { display: none; }
+  .row.hidden-entry { opacity: .62; }
+  .conv-icon { width: 22px; height: 22px; margin-left: -1px; border-radius: 6px; display: grid; place-items: center; background: var(--accent-bg); color: var(--accent); }
+  .conv-icon svg { width: 14px; height: 14px; }
+  .btn.busy { opacity: .55; pointer-events: none; }
+
+  .empty { padding: 28px 18px; color: var(--muted); font-size: 12.5px; line-height: 1.6; text-align: center; }
+  .empty .path { direction: ltr; text-align: center; white-space: normal; word-break: break-all; margin-top: 6px; }
+  .empty.err { color: var(--danger); }
+
+  .status { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px; border-top: 1px solid var(--line); color: var(--faint); font-size: 11.5px; white-space: nowrap; overflow: hidden; }
+  .status .path { flex: 1; font-size: 11px; }
+  .status .hint { flex: none; }
+
+  .settings {
+    position: absolute; top: 42px; right: 8px; z-index: 30; width: min(340px, calc(100% - 16px)); max-height: calc(100% - 52px); overflow: auto;
+    padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 10px 30px rgba(0, 0, 0, .18);
+  }
+  .settings h3 { margin: 0 0 10px; font-size: 13px; }
+  .set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+  .set-row:first-of-type { border-top: 0; }
+  .set-row label { color: var(--text); }
+  .set-row .hint { display: block; color: var(--faint); font-size: 11px; }
+  .set-row select, .set-row input[type=text] { height: 26px; max-width: 170px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg2); font-size: 12px; }
+  .set-row input[type=text] { width: 100%; max-width: none; font-family: var(--mono); }
+  .switch { position: relative; width: 32px; height: 18px; flex: none; }
+  .switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .switch span { position: absolute; inset: 0; border-radius: 9px; background: var(--bg3); transition: background-color .15s; pointer-events: none; }
+  .switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .15s; }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(14px); }
+  .switch input:focus-visible + span { outline: 2px solid var(--ring); outline-offset: 1px; }
+  .fav-list { margin: 4px 0 0; padding: 0; list-style: none; }
+  .fav-list li { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 12px; }
+  .fav-list .path { flex: 1; font-size: 11px; color: var(--muted); }
+  .settings .foot { margin-top: 10px; color: var(--faint); font-size: 11px; line-height: 1.5; word-break: break-all; }
+
+  @media (min-width: 720px) {
+    .top, .toolbar, .chips, .conv-head { padding-left: 14px; padding-right: 14px; }
+    .filter { margin-left: 14px; margin-right: 14px; }
+    .row { padding-left: 16px; padding-right: 12px; }
+  }
+  @media (max-width: 340px) { .seg button { padding: 0 8px; } .status .hint { display: none; } }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <div class="seg" role="tablist" aria-label="视图">
+      <button role="tab" data-tab="artifacts" id="tabArtifacts"></button>
+      <button role="tab" data-tab="files" id="tabFiles"></button>
+    </div>
+    <div class="spacer"></div>
+    <button class="icon-btn" id="refreshBtn" title="刷新 (F5)"></button>
+    <button class="icon-btn" id="settingsBtn" title="设置" aria-haspopup="dialog" aria-expanded="false"></button>
+  </header>
+
+  <div id="filesBar">
+    <div class="toolbar">
+      <button class="icon-btn" id="backBtn" title="后退 (Alt+←)"></button>
+      <button class="icon-btn" id="fwdBtn" title="前进 (Alt+→)"></button>
+      <button class="icon-btn" id="upBtn" title="上一级 (Backspace)"></button>
+      <div class="pathbox" id="pathForm" title="单击当前文件夹名或空白处输入路径（Ctrl+L）：支持粘贴 file:// 链接、正斜杠、中文路径">
+        <div class="crumbs" id="crumbs"></div>
+        <input id="pathInput" spellcheck="false" autocomplete="off" placeholder="粘贴路径或 file:// 链接，回车跳转" hidden>
+      </div>
+      <button class="icon-btn" id="editPathBtn" title="编辑路径 (Ctrl+L)"></button>
+      <button class="icon-btn" id="favBtn" title="收藏当前文件夹"></button>
+      <button class="icon-btn" id="openHereBtn" title="在资源管理器中打开当前文件夹"></button>
+    </div>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div class="conv-head" id="convBar" hidden>
+    <button class="icon-btn" id="convBack" title="返回会话列表 (Backspace)"></button>
+    <div class="meta"><div class="t" id="convTitle"></div><div class="s" id="convSub"></div></div>
+    <button class="btn outline" id="convBrowse" title="在「文件」视图中浏览这个会话目录">浏览</button>
+    <button class="btn outline" id="convOpenDir" title="在资源管理器中打开会话目录">打开目录</button>
+  </div>
+
+  <label class="filter"><span id="filterIcon"></span><input id="filter" placeholder="筛选当前列表…（/）" spellcheck="false"><button class="icon-btn" id="filterClear" title="清除" hidden></button></label>
+
+  <main class="list" id="list" role="listbox" tabindex="0" aria-label="文件列表"></main>
+  <footer class="status" id="status"><span class="path" id="statusPath"></span><span class="hint" id="statusHint"></span></footer>
+
+  <div class="settings" id="settings" role="dialog" aria-label="设置" hidden></div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>/* @include shared/util.js */</script>
+<script>/* @include shared/icons.js */</script>
+<script>/* @include shared/bridge.js */</script>
+<script>
+(() => {
+  const VERSION = '__VERSION__';
+  const $ = id => document.getElementById(id);
+  const I = Icons.ui;
+  const list = $('list');
+
+  const S = {
+    tab: 'artifacts',
+    conversations: [], brainRoots: [], convLoaded: false, recent: [], recentExpanded: false, current: null,
+    conv: null, convData: null,
+    listing: null, highlight: null,
+    locations: { quick: [], drives: [], favorites: [] },
+    state: {},
+    hist: [], histIdx: -1,
+    filter: '', sel: -1, items: [], loading: 0, error: '',
+  };
+
+  // static icons
+  $('tabArtifacts').innerHTML = `${I.sparkle}<span>产出</span>`;
+  $('tabFiles').innerHTML = `${I.folder}<span>文件</span>`;
+  $('refreshBtn').innerHTML = I.refresh;
+  $('settingsBtn').innerHTML = I.gear;
+  $('backBtn').innerHTML = I.back;
+  $('fwdBtn').innerHTML = I.forward;
+  $('upBtn').innerHTML = I.up;
+  $('editPathBtn').innerHTML = I.edit;
+  $('openHereBtn').innerHTML = I.openFolder;
+  $('convBack').innerHTML = I.back;
+  $('filterIcon').innerHTML = I.search;
+  $('filterClear').innerHTML = I.close;
+
+  // ── data access ────────────────────────────────────────────
+  async function call(name, args) {
+    if (Host.connected) return (await Host.callTool(name, args || {})).structuredContent || {};
+    return Demo.call(name, args || {});
+  }
+  async function busy(fn) {
+    S.loading++; renderProgress();
+    try { return await fn(); } catch (e) { U.toast(e.message || String(e), true); return undefined; } finally { S.loading--; renderProgress(); }
+  }
+  function renderProgress() {
+    let bar = list.querySelector('.progress');
+    if (S.loading > 0 && !bar) { bar = document.createElement('div'); bar.className = 'progress'; list.prepend(bar); }
+    if (S.loading <= 0 && bar) bar.remove();
+  }
+
+  async function loadLocations() {
+    const r = await call('list_locations');
+    if (r && r.quick) S.locations = r;
+  }
+
+  async function go(p, { push = true, highlight = null } = {}) {
+    S.tab = 'files';
+    await busy(async () => {
+      const res = await call('browse_folder', p ? { path: p } : {});
+      S.listing = res;
+      S.error = '';
+      S.highlight = highlight || res.highlight || null;
+      S.filter = ''; $('filter').value = '';
+      if (push && S.hist[S.histIdx] !== res.path) { S.hist = S.hist.slice(0, S.histIdx + 1); S.hist.push(res.path); S.histIdx = S.hist.length - 1; }
+      S.sel = -1;
+    });
+    render();
+  }
+
+  async function loadConversations() {
+    await busy(async () => {
+      const r = await call('list_conversations');
+      S.conversations = r.conversations || [];
+      S.brainRoots = r.roots || [];
+      S.recent = r.recent || [];
+      S.current = r.current || null;
+      S.convLoaded = true;
+    });
+    render();
+  }
+
+  async function openConv(c) {
+    S.tab = 'artifacts';
+    S.conv = c; S.convData = null; S.sel = -1; S.filter = ''; $('filter').value = '';
+    render();
+    await busy(async () => { S.convData = await call('list_artifacts', { conversation_id: c.id }); });
+    render();
+  }
+
+  // ── list model ─────────────────────────────────────────────
+  function matches(text) { return !S.filter || String(text || '').toLowerCase().includes(S.filter.toLowerCase()); }
+
+  function buildItems() {
+    const items = [];
+    if (S.tab === 'artifacts') {
+      if (!S.conv) {
+        // Newest files across every conversation first, so "what did it just make?" needs no conversation hunting.
+        const RECENT_SHOWN = 5;
+        const rec = S.recent.filter(f => matches(`${f.name} ${f.conversationTitle || ''}`));
+        if (rec.length) {
+          const limit = S.filter || S.recentExpanded ? rec.length : RECENT_SHOWN;
+          items.push({ type: 'section', label: '最近产出', count: rec.length });
+          for (const f of rec.slice(0, limit)) items.push({ type: 'file', f, showConv: true });
+          if (rec.length > limit) items.push({ type: 'more', label: `显示全部 ${rec.length} 个` });
+          else if (!S.filter && S.recentExpanded && rec.length > RECENT_SHOWN) items.push({ type: 'more', label: '收起' });
+        }
+        const convs = S.conversations.filter(c => matches(`${c.title} ${c.id} ${(c.preview || []).join(' ')}`));
+        if (convs.length) {
+          if (rec.length) items.push({ type: 'section', label: '会话', count: convs.length });
+          for (const c of convs) items.push({ type: 'conv', c });
+        }
+      } else if (S.convData) {
+        const groups = [['产出 Artifacts', S.convData.artifacts], ['上传的文件', S.convData.uploads], ['草稿 scratch', S.convData.scratch]];
+        for (const [label, files] of groups) {
+          const fs = (files || []).filter(f => matches(f.name));
+          if (!fs.length) continue;
+          items.push({ type: 'section', label, count: fs.length });
+          for (const f of fs) items.push({ type: 'file', f, showSummary: true });
+        }
+      }
+    } else if (S.listing) {
+      for (const f of S.listing.entries) if (matches(f.name)) items.push({ type: 'file', f });
+    }
+    return items;
+  }
+
+  function convRow(it, i) {
+    const c = it.c;
+    const title = c.title || `未命名会话 · ${c.id.slice(0, 8)}`;
+    const sub = [`${c.artifactCount} 个产出`, U.time(c.mtime), (c.preview || []).join('、')].filter(Boolean).join(' · ');
+    return `<div class="row conv" role="option" data-i="${i}" tabindex="-1" title="${U.esc(`${title}\n${c.dir}`)}">
+      <span class="conv-icon">${I.sparkle}</span>
+      <div class="meta"><div class="line1"><span class="name">${U.esc(title)}</span>${c.current ? '<span class="tag info">当前会话</span>' : ''}</div><div class="sub">${U.esc(sub)}</div></div>
+      <span class="rmeta">${I.chevron}</span>
+      <div class="actions"><button class="btn" data-act="revealDir" title="在资源管理器中定位会话目录">定位</button><button class="btn primary" data-act="enter">查看</button></div>
+    </div>`;
+  }
+
+  function fileRow(it, i) {
+    const f = it.f;
+    const kind = Icons.kindOf(f);
+    const sub = it.showConv ? `${f.conversationTitle || `未命名会话 · ${String(f.conversationId || '').slice(0, 8)}`} · ${U.time(f.mtime)}`
+      : it.showSummary && f.summary ? f.summary
+      : f.isDir ? U.time(f.mtime) : [U.time(f.mtime), it.showSummary ? f.path : ''].filter(Boolean).join(' · ');
+    const tip = [f.path, f.summary, f.isDir ? '双击进入 · 「定位」在资源管理器中选中' : '双击：在资源管理器中定位 · 单击文件名：预览'].filter(Boolean).join('\n');
+    const canAttach = !!(Host.caps && Host.caps.updateModelContext);
+    return `<div class="row ${f.isDir ? 'dir' : 'file'}${f.hidden ? ' hidden-entry' : ''}" role="option" data-i="${i}" tabindex="-1" title="${U.esc(tip)}">
+      <span class="ficon">${Icons.file(kind)}</span>
+      <div class="meta"><div class="line1"><span class="name"${f.isDir ? '' : ' data-act="preview"'}>${U.esc(f.name)}</span>${f.link ? '<span class="tag muted">链接</span>' : ''}</div><div class="sub">${U.esc(sub)}</div></div>
+      <span class="rmeta">${f.isDir ? I.chevron : U.esc(U.size(f.size))}</span>
+      <div class="actions">
+        <button class="btn primary" data-act="reveal" title="在资源管理器中弹出并选中">定位</button>
+        <button class="btn" data-act="open" title="${f.isDir ? '在资源管理器中打开文件夹' : '用合适的应用打开'}">打开</button>
+        <button class="btn" data-act="copy" title="复制完整路径">路径</button>
+        ${canAttach && !f.isDir ? `<button class="icon-btn" data-act="attach" title="作为上下文附加到下一条消息">${I.attach}</button>` : ''}
+      </div>
+    </div>`;
+  }
+
+  function emptyHtml() {
+    if (S.error) return `<div class="empty err">${U.esc(S.error)}</div>`;
+    if (S.loading) return '';
+    if (S.filter) return `<div class="empty">没有匹配「${U.esc(S.filter)}」的项目</div>`;
+    if (S.tab === 'artifacts' && !S.conv) {
+      const where = (S.brainRoots[0] && S.brainRoots[0].dir) || '~\\.gemini\\antigravity\\brain';
+      return S.convLoaded ? `<div class="empty">还没有会话产出。<br>Antigravity 的 Artifacts 保存在：<div class="path">${U.esc(where)}</div></div>` : '';
+    }
+    if (S.tab === 'artifacts') return S.convData ? '<div class="empty">这个会话还没有产出文件。</div>' : '';
+    if (S.listing) return `<div class="empty">文件夹为空${S.listing.hiddenCount ? `（${S.listing.hiddenCount} 个隐藏项，可在设置中显示）` : ''}</div>`;
+    return '';
+  }
+
+  // ── render ─────────────────────────────────────────────────
+  function render() {
+    const files = S.tab === 'files';
+    $('tabArtifacts').classList.toggle('on', !files);
+    $('tabFiles').classList.toggle('on', files);
+    $('tabArtifacts').setAttribute('aria-selected', !files);
+    $('tabFiles').setAttribute('aria-selected', files);
+    $('filesBar').hidden = !files;
+    $('convBar').hidden = files || !S.conv;
+
+    if (files) renderPathBar();
+    if (!files && S.conv) {
+      $('convTitle').textContent = S.conv.title || `未命名会话 · ${S.conv.id.slice(0, 8)}`;
+      const n = S.convData ? S.convData.artifacts.length : S.conv.artifactCount;
+      $('convSub').textContent = [S.conv.current ? '当前会话' : '', `${n} 个产出`, U.time(S.conv.mtime), S.conv.id].filter(Boolean).join(' · ');
+    }
+    $('filter').placeholder = files ? '筛选当前文件夹…（/）' : S.conv ? '筛选产出…（/）' : '搜索会话标题…（/）';
+    $('filterClear').hidden = !S.filter;
+
+    S.items = buildItems();
+    const html = S.items.map((it, i) => (it.type === 'section'
+      ? `<div class="section"><span>${U.esc(it.label)}</span><span>${it.count}</span></div>`
+      : it.type === 'more' ? `<div class="more-row"><button class="link-btn" data-more>${U.esc(it.label)}</button></div>`
+      : it.type === 'conv' ? convRow(it, i) : fileRow(it, i))).join('');
+    list.innerHTML = html || emptyHtml();
+    renderProgress();
+
+    if (S.highlight) {
+      const idx = S.items.findIndex(it => it.f && it.f.path.toLowerCase() === S.highlight.toLowerCase());
+      S.highlight = null;
+      if (idx >= 0) { select(idx); const el = rowEl(idx); if (el) el.scrollIntoView({ block: 'center' }); }
+    } else if (S.sel >= 0) select(Math.min(S.sel, S.items.length - 1));
+    renderStatus();
+  }
+
+  function renderPathBar() {
+    const L = S.listing;
+    $('backBtn').disabled = S.histIdx <= 0;
+    $('fwdBtn').disabled = S.histIdx >= S.hist.length - 1;
+    $('upBtn').disabled = !(L && L.parent);
+    const cur = L ? L.path : '';
+    const isFav = cur && (S.state.favorites || []).some(p => p.toLowerCase() === cur.toLowerCase());
+    $('favBtn').innerHTML = isFav ? I.starOn : I.star;
+    $('favBtn').classList.toggle('on', !!isFav);
+    $('favBtn').title = isFav ? '取消收藏当前文件夹' : '收藏当前文件夹';
+    $('favBtn').disabled = !cur;
+    $('openHereBtn').disabled = !cur;
+    $('openHereBtn').title = cur ? `在资源管理器中打开：${cur}` : '在资源管理器中打开当前文件夹';
+
+    if ($('pathInput').hidden) {
+      const parts = [];
+      if (cur) {
+        const segs = cur.split(/[\\/]+/).filter(Boolean);
+        let acc = '';
+        segs.forEach((seg, i) => {
+          acc = i === 0 ? (/^[a-zA-Z]:$/.test(seg) ? `${seg}\\` : cur.startsWith('/') ? `/${seg}` : seg) : `${acc.replace(/[\\/]$/, '')}\\${seg}`;
+          parts.push({ label: seg, path: acc });
+        });
+      }
+      const MAX = 4;
+      const shown = parts.length > MAX ? [parts[0], { ellipsis: true }, ...parts.slice(-(MAX - 1))] : parts;
+      $('crumbs').innerHTML = shown.map((p, i) => (p.ellipsis
+        ? '<span class="crumb-sep">…</span>'
+        : `${i ? '<span class="crumb-sep">›</span>' : ''}<button type="button" class="crumb${i === shown.length - 1 ? ' last' : ''}" data-path="${U.esc(p.path)}" title="${U.esc(p.path)}">${U.esc(p.label)}</button>`)).join('');
+    }
+
+    const chips = [];
+    const on = p => (cur && p.toLowerCase() === cur.toLowerCase() ? ' on' : '');
+    for (const w of S.locations.workspaces || []) {
+      chips.push(`<button class="chip ws${on(w.path)}" data-path="${U.esc(w.path)}" title="${U.esc(`工作区：${w.path}`)}">${I.workspace}${U.esc(w.name)}</button>`);
+    }
+    for (const q of S.locations.quick || []) {
+      const icon = q.id === 'home' ? I.home : q.id.startsWith('brain') ? I.sparkle : I.folder;
+      chips.push(`<button class="chip${cur && q.path.toLowerCase() === cur.toLowerCase() ? ' on' : ''}" data-path="${U.esc(q.path)}" title="${U.esc(q.path)}">${icon}${U.esc(q.name)}</button>`);
+    }
+    for (const f of S.locations.favorites || []) {
+      if (!f.exists) continue;
+      chips.push(`<button class="chip fav${cur && f.path.toLowerCase() === cur.toLowerCase() ? ' on' : ''}" data-path="${U.esc(f.path)}" title="${U.esc(f.path)}">${I.starOn}${U.esc(f.name)}</button>`);
+    }
+    for (const d of S.locations.drives || []) {
+      chips.push(`<button class="chip${cur && d.path.toLowerCase() === cur.toLowerCase() ? ' on' : ''}" data-path="${U.esc(d.path)}" title="${U.esc(d.path)}">${I.drive}${U.esc(d.name)}</button>`);
+    }
+    $('chips').innerHTML = chips.join('');
+  }
+
+  function renderStatus() {
+    const it = S.items[S.sel];
+    let left = '', hint = '';
+    if (it && it.f) left = it.f.path;
+    else if (it && it.c) left = it.c.dir;
+    else if (S.tab === 'files' && S.listing) left = `${S.listing.total} 项${S.listing.hiddenCount ? ` · ${S.listing.hiddenCount} 个隐藏` : ''}${S.listing.truncated ? ' · 仅显示前 800 项' : ''}`;
+    else if (S.tab === 'artifacts' && !S.conv) left = `${S.conversations.length} 个会话`;
+    else if (S.convData) left = S.conv.dir;
+    if (S.tab === 'files') hint = '双击文件 → 资源管理器定位 · 双击文件夹 → 进入';
+    else hint = S.conv ? '双击 → 资源管理器定位' : '单击查看会话产出';
+    $('statusPath').innerHTML = `<bdi>${U.esc(left)}</bdi>`;
+    $('statusHint').textContent = hint;
+  }
+
+  // ── selection ──────────────────────────────────────────────
+  const rowEl = i => list.querySelector(`.row[data-i="${i}"]`);
+  const isRow = it => !!it && (it.type === 'file' || it.type === 'conv');
+  function select(i, focus) {
+    if (i < 0 || !isRow(S.items[i])) return;
+    const prev = rowEl(S.sel);
+    if (prev) { prev.classList.remove('sel'); prev.setAttribute('aria-selected', 'false'); }
+    S.sel = i;
+    const el = rowEl(i);
+    if (el) {
+      el.classList.add('sel'); el.setAttribute('aria-selected', 'true');
+      if (focus) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); }
+    }
+    renderStatus();
+  }
+  function step(delta) {
+    let i = S.sel;
+    for (let k = 0; k < S.items.length; k++) {
+      i += delta;
+      if (i < 0 || i >= S.items.length) return;
+      if (isRow(S.items[i])) { select(i, true); return; }
+    }
+  }
+
+  // ── actions ────────────────────────────────────────────────
+  async function act(btn, fn, row) {
+    if (btn) btn.classList.add('busy');
+    try { await fn(); U.flash(row); } catch (e) { U.toast(e.message || String(e), true); } finally { if (btn) btn.classList.remove('busy'); }
+  }
+  const toolToast = async (name, args, fallback) => { const r = Host.connected ? await Host.callTool(name, args) : await Demo.tool(name, args); U.toast(Host.textOf(r) || fallback); };
+  const reveal = p => toolToast('select_in_explorer', { path: p }, '已在资源管理器中定位');
+  const openP = p => toolToast('open_path', { path: p }, '已打开');
+  async function copyPath(p) {
+    if (Host.connected) { try { await Host.callTool('copy_text', { text: p }); U.toast('已复制路径'); return; } catch {} }
+    try { await navigator.clipboard.writeText(p); U.toast('已复制路径'); } catch { U.toast('复制失败，请手动复制', true); }
+  }
+  async function preview(f) {
+    if (Host.connected) {
+      try {
+        const r = await Host.request('com.google.antigravity/toggle-aux-pane', { tabType: 'fileView', uri: U.fileUri(f.path) }, 8000);
+        if (!(r && r.isError)) return;
+      } catch {}
+    }
+    await openP(f.path);
+  }
+  async function attach(f) {
+    await Host.request('ui/update-model-context', { content: [{ type: 'text', text: `用户在「文件定位」中选中了文件：${f.path}${f.summary ? `\n摘要：${f.summary}` : ''}` }] });
+    U.toast('已作为上下文附加到下一条消息');
+  }
+  function primary(it, row) {
+    if (!isRow(it)) return;
+    if (it.type === 'conv') return openConv(it.c);
+    if (it.f.isDir) return go(it.f.path);
+    return act(null, () => reveal(it.f.path), row);
+  }
+  function goUp() {
+    if (S.tab === 'artifacts' && S.conv) { S.conv = null; S.convData = null; S.sel = -1; render(); return; }
+    if (S.tab === 'files' && S.listing && S.listing.parent) go(S.listing.parent, { highlight: S.listing.path });
+  }
+
+  // ── events ─────────────────────────────────────────────────
+  document.querySelector('.seg').addEventListener('click', e => {
+    const b = e.target.closest('button[data-tab]');
+    if (!b) return;
+    S.tab = b.dataset.tab; S.sel = -1; S.filter = ''; $('filter').value = '';
+    if (S.tab === 'files' && !S.listing) go(S.state.lastPath || '');
+    else if (S.tab === 'artifacts' && !S.convLoaded) loadConversations();
+    render();
+  });
+
+  let clickTimer = null;
+  list.addEventListener('mousedown', e => { if (e.detail > 1) e.preventDefault(); });
+  list.addEventListener('click', e => {
+    if (e.target.closest('[data-more]')) { S.recentExpanded = !S.recentExpanded; S.sel = -1; render(); return; }
+    const row = e.target.closest('.row[data-i]');
+    if (!row) return;
+    const i = +row.dataset.i, it = S.items[i];
+    select(i);
+    const btn = e.target.closest('button[data-act]');
+    if (btn) {
+      const a = btn.dataset.act;
+      if (a === 'enter') return openConv(it.c);
+      if (a === 'revealDir') return act(btn, () => reveal(it.c.dir), row);
+      if (a === 'reveal') return act(btn, () => reveal(it.f.path), row);
+      if (a === 'open') return act(btn, () => openP(it.f.path), row);
+      if (a === 'copy') return act(btn, () => copyPath(it.f.path), row);
+      if (a === 'attach') return act(btn, () => attach(it.f), row);
+      return;
+    }
+    if (it.type === 'conv') { openConv(it.c); return; }
+    if (e.target.closest('.name[data-act="preview"]')) {
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(() => act(null, () => preview(it.f)), 260);
+    }
+  });
+  list.addEventListener('dblclick', e => {
+    if (e.target.closest('button')) return;
+    const row = e.target.closest('.row[data-i]');
+    if (!row) return;
+    clearTimeout(clickTimer);
+    const it = S.items[+row.dataset.i];
+    if (it.type !== 'conv') primary(it, row);
+  });
+
+  document.addEventListener('keydown', e => {
+    const inInput = e.target.matches('input, select, textarea');
+    if (e.key === 'Escape') {
+      if (!$('settings').hidden) { toggleSettings(false); return; }
+      if (!$('pathInput').hidden) { endPathEdit(); return; }
+      if (inInput && e.target.id === 'filter' && S.filter) { S.filter = ''; e.target.value = ''; render(); return; }
+    }
+    if (e.key === 'F5') { e.preventDefault(); refresh(); return; }
+    if ((e.ctrlKey && e.key.toLowerCase() === 'l') || e.key === 'F4') { e.preventDefault(); if (S.tab !== 'files') { S.tab = 'files'; render(); } beginPathEdit(); return; }
+    if (inInput) {
+      if (e.target.id === 'filter' && e.key === 'ArrowDown') { e.preventDefault(); step(1); }
+      return;
+    }
+    if (e.key === '/') { e.preventDefault(); $('filter').focus(); return; }
+    if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); $('backBtn').click(); return; }
+    if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); $('fwdBtn').click(); return; }
+    if (e.key === 'Backspace' || (e.altKey && e.key === 'ArrowUp')) { e.preventDefault(); goUp(); return; }
+    if (e.key === 'ArrowDown') { e.preventDefault(); step(1); return; }
+    if (e.key === 'ArrowUp') { e.preventDefault(); step(-1); return; }
+    const it = S.items[S.sel];
+    if (!isRow(it)) return;
+    if (e.key === 'Enter') { e.preventDefault(); primary(it, rowEl(S.sel)); }
+    else if (e.key === ' ' && it.f && !it.f.isDir) { e.preventDefault(); act(null, () => preview(it.f)); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') { e.preventDefault(); act(null, () => copyPath(it.f ? it.f.path : it.c.dir)); }
+  });
+
+  $('filter').addEventListener('input', e => { S.filter = e.target.value.trim(); S.sel = -1; render(); });
+  $('filterClear').addEventListener('click', e => { e.preventDefault(); S.filter = ''; $('filter').value = ''; render(); $('filter').focus(); });
+
+  $('backBtn').addEventListener('click', () => { if (S.histIdx > 0) { S.histIdx--; go(S.hist[S.histIdx], { push: false }); } });
+  $('fwdBtn').addEventListener('click', () => { if (S.histIdx < S.hist.length - 1) { S.histIdx++; go(S.hist[S.histIdx], { push: false }); } });
+  $('upBtn').addEventListener('click', goUp);
+  $('editPathBtn').addEventListener('click', () => beginPathEdit());
+  $('openHereBtn').addEventListener('click', e => { if (S.listing) act(e.currentTarget, () => openP(S.listing.path)); });
+  $('convBack').addEventListener('click', goUp);
+  $('convOpenDir').addEventListener('click', e => act(e.currentTarget, () => openP(S.conv.dir)));
+  $('convBrowse').addEventListener('click', () => go(S.conv.dir));
+  $('chips').addEventListener('click', e => { const c = e.target.closest('.chip[data-path]'); if (c) go(c.dataset.path); });
+  $('crumbs').addEventListener('click', e => {
+    const c = e.target.closest('.crumb[data-path]');
+    if (!c) return;
+    e.stopPropagation();
+    if (c.classList.contains('last')) beginPathEdit(); // like Explorer: clicking the current folder edits the address
+    else go(c.dataset.path);
+  });
+
+  function beginPathEdit() {
+    const inp = $('pathInput');
+    $('crumbs').hidden = true; inp.hidden = false;
+    inp.value = S.listing ? S.listing.path : '';
+    inp.focus(); inp.select();
+  }
+  function endPathEdit() { $('pathInput').hidden = true; $('crumbs').hidden = false; renderPathBar(); }
+  $('pathForm').addEventListener('click', e => { if (!e.target.closest('.crumb') && $('pathInput').hidden) beginPathEdit(); });
+  $('pathInput').addEventListener('blur', () => setTimeout(endPathEdit, 120));
+  // No <form>: sandboxed MCP App frames block form submission, so handle Enter directly.
+  $('pathInput').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    const v = $('pathInput').value.trim();
+    endPathEdit();
+    if (v) go(v);
+  });
+
+  $('favBtn').addEventListener('click', () => act(null, async () => {
+    const cur = S.listing && S.listing.path;
+    if (!cur) return;
+    const favs = S.state.favorites || [];
+    const on = favs.some(p => p.toLowerCase() === cur.toLowerCase());
+    S.state = await call('set_state', { favorites: on ? favs.filter(p => p.toLowerCase() !== cur.toLowerCase()) : [...favs, cur] });
+    await loadLocations();
+    U.toast(on ? '已取消收藏' : '已收藏当前文件夹');
+    render();
+  }));
+
+  async function refresh() {
+    if (S.tab === 'files') return go(S.listing ? S.listing.path : '', { push: false, highlight: S.items[S.sel] && S.items[S.sel].f ? S.items[S.sel].f.path : null });
+    if (S.conv) return openConv(S.conv);
+    return loadConversations();
+  }
+  $('refreshBtn').addEventListener('click', () => refresh());
+
+  // ── settings ───────────────────────────────────────────────
+  function toggleSettings(show) {
+    const el = $('settings');
+    const open = show === undefined ? el.hidden : show;
+    el.hidden = !open;
+    $('settingsBtn').setAttribute('aria-expanded', open);
+    if (open) renderSettings();
+  }
+  function renderSettings() {
+    const st = S.state;
+    const opt = (v, label, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${label}</option>`;
+    $('settings').innerHTML = `
+      <h3>设置</h3>
+      <div class="set-row"><label for="sHidden">显示隐藏文件<span class="hint">以 . 开头的文件和系统文件</span></label><span class="switch"><input type="checkbox" id="sHidden"${st.showHidden ? ' checked' : ''}><span></span></span></div>
+      <div class="set-row"><label for="sSort">排序方式</label><select id="sSort">${opt('name', '名称', st.sort)}${opt('mtime', '修改时间', st.sort)}${opt('size', '大小', st.sort)}</select></div>
+      <div class="set-row"><label for="sFolder">聊天卡片里双击文件夹</label><select id="sFolder">${opt('open', '打开文件夹', st.folderDblClick)}${opt('reveal', '在上级目录中选中', st.folderDblClick)}</select></div>
+      <div class="set-row"><label for="sOpen">「打开」文本 / 代码文件<span class="hint">自动：有默认应用就用，没有就用编辑器</span></label><select id="sOpen">${opt('auto', '自动（推荐）', st.openTextWith)}${opt('system', '系统默认应用', st.openTextWith)}${opt('antigravity', 'Antigravity IDE', st.openTextWith)}${opt('vscode', 'VS Code', st.openTextWith)}${opt('notepad', '记事本', st.openTextWith)}${opt('custom', '自定义…', st.openTextWith)}</select></div>
+      <div class="set-row" id="sEditorRow"${st.openTextWith === 'custom' ? '' : ' hidden'}><input type="text" id="sEditor" placeholder="编辑器 exe 完整路径，如 D:\\Typora\\Typora.exe" value="${U.esc(st.editorPath || '')}"></div>
+      <div class="set-row" style="display:block"><label>收藏夹</label>
+        <ul class="fav-list">${(st.favorites || []).map(p => `<li><span class="path"><bdi>${U.esc(p)}</bdi></span><button class="icon-btn" data-unfav="${U.esc(p)}" title="移除">${I.close}</button></li>`).join('') || '<li style="color:var(--faint)">在「文件」视图点击 ☆ 收藏文件夹</li>'}</ul>
+      </div>
+      <div class="foot">win-explorer v${VERSION}${st.dataDir ? `<br>偏好保存在：${U.esc(st.dataDir)}\\state.json` : ''}</div>`;
+    const save = async patch => {
+      S.state = await call('set_state', patch);
+      if ('showHidden' in patch || 'sort' in patch) { if (S.listing) await go(S.listing.path, { push: false }); }
+      if ('favorites' in patch) { await loadLocations(); render(); }
+      renderSettings();
+      U.toast('已保存');
+    };
+    $('sHidden').onchange = e => act(null, () => save({ showHidden: e.target.checked }));
+    $('sSort').onchange = e => act(null, () => save({ sort: e.target.value }));
+    $('sFolder').onchange = e => act(null, () => save({ folderDblClick: e.target.value }));
+    $('sOpen').onchange = e => act(null, () => save({ openTextWith: e.target.value }));
+    $('sEditor').onchange = e => act(null, () => save({ editorPath: e.target.value.trim() }));
+    $('settings').querySelectorAll('[data-unfav]').forEach(b => {
+      b.onclick = () => act(null, () => save({ favorites: (S.state.favorites || []).filter(p => p !== b.dataset.unfav) }));
+    });
+  }
+  $('settingsBtn').addEventListener('click', e => { e.stopPropagation(); toggleSettings(); });
+  document.addEventListener('mousedown', e => { if (!$('settings').hidden && !e.target.closest('#settings, #settingsBtn')) toggleSettings(false); });
+
+  // ── tool results from the host ─────────────────────────────
+  function applyBrowserResult(r) {
+    const sc = r && r.structuredContent;
+    if (!r || r.isError || !sc) { S.error = Host.textOf(r) || '没有收到数据'; render(); return; }
+    S.error = '';
+    if (sc.state) S.state = sc.state;
+    if (sc.locations) S.locations = sc.locations;
+    if (sc.view === 'files' && sc.listing) {
+      S.tab = 'files';
+      S.listing = sc.listing;
+      S.highlight = sc.highlight || null;
+      if (S.hist[S.histIdx] !== sc.listing.path) { S.hist = S.hist.slice(0, S.histIdx + 1); S.hist.push(sc.listing.path); S.histIdx = S.hist.length - 1; }
+    } else if (sc.view === 'artifacts') {
+      S.tab = 'artifacts';
+      S.conversations = sc.conversations || [];
+      S.brainRoots = sc.roots || [];
+      S.recent = sc.recent || [];
+      S.current = sc.current || null;
+      S.convLoaded = true;
+      S.conv = null; S.convData = null;
+    }
+    S.sel = -1;
+    render();
+  }
+  Host.on('ui/notifications/tool-input', () => { S.gotInput = true; });
+  Host.on('ui/notifications/tool-result', r => { S.gotResult = true; applyBrowserResult(r); });
+  Host.on('ui/notifications/tool-cancelled', () => U.toast('已取消', true));
+
+  // ── demo data (opened directly in a browser, no Antigravity host) ──
+  const Demo = (() => {
+    const home = 'C:\\Users\\demo';
+    const brain = `${home}\\.gemini\\antigravity\\brain`;
+    const now = Date.now();
+    const f = (dir, name, size, ago, extra = {}) => ({ name, path: `${dir}\\${name}`, dir, exists: true, isDir: size == null, size, mtime: now - ago * 60000, ext: size == null ? '' : (name.split('.').pop() || '').toLowerCase(), ...extra });
+    const convs = [
+      { id: 'a3f1c2d4-5b6e-4f70-8a91-b2c3d4e5f601', title: '季度销售数据分析', artifactCount: 2, mtime: now - 40 * 60000, preview: ['sales_report_q3.md', 'walkthrough.md'] },
+      { id: '3c1f9a20-7d55-4c4e-9b8e-0f2a6d1e9b77', title: '重构登录模块', artifactCount: 3, mtime: now - 26 * 3600000, preview: ['implementation_plan.md', 'task.md', 'walkthrough.md'] },
+      { id: '9b2d7c11-4e8a-4f0b-8c3d-5a6e7f8091ab', title: '', artifactCount: 1, mtime: now - 5 * 86400000, preview: ['screenshot_home.png'] },
+    ].map(c => ({ ...c, dir: `${brain}\\${c.id}` }));
+    const dirs = {
+      [home]: [f(home, '.gemini', null, 30, { hidden: true }), f(home, 'Desktop', null, 90), f(home, 'Documents', null, 600), f(home, 'Downloads', null, 20), f(home, '项目 资料', null, 3000), f(home, '报告 v1, 最终版.md', 15078, 12), f(home, 'notes.txt', 412, 4000)],
+    };
+    async function call(name, args) {
+      await new Promise(r => setTimeout(r, 120));
+      if (name === 'list_conversations') {
+        const recent = convs.flatMap(c => c.preview.map((n, i) => f(c.dir, n, 1800 + i * 2600, (now - c.mtime) / 60000 + i * 7, { conversationId: c.id, conversationTitle: c.title })))
+          .sort((a, b) => b.mtime - a.mtime);
+        return { conversations: convs.map((c, i) => ({ ...c, current: i === 0 })), roots: [{ app: 'antigravity', dir: brain }], recent, current: { id: convs[0].id, source: 'env', known: true } };
+      }
+      if (name === 'list_artifacts') {
+        const c = convs.find(x => x.id === args.conversation_id) || convs[0];
+        return { conversation: c, artifacts: c.preview.map((n, i) => f(c.dir, n, 2000 + i * 3100, 40 + i * 9, { summary: i === 0 ? '第三季度各区域销售额、同比变化与异常订单分析。' : '' })), uploads: [f(`${c.dir}\\.user_uploaded`, 'sales_q3_raw.xlsx', 2394112, 60)], scratch: [f(`${c.dir}\\scratch`, 'clean_data.py', 1458, 70)] };
+      }
+      if (name === 'browse_folder') { const p = args.path || home; return { path: p, name: U.basename(p), parent: p === home ? 'C:\\Users' : home, total: (dirs[p] || []).length, hiddenCount: 3, truncated: false, entries: dirs[p] || [] }; }
+      if (name === 'list_locations') return { workspaces: [{ name: 'web-app', path: 'D:\\Projects\\web-app' }, { name: 'data-pipeline', path: 'D:\\Projects\\data-pipeline' }], quick: [{ id: 'home', name: '主目录', path: home }, { id: 'desktop', name: '桌面', path: `${home}\\Desktop` }, { id: 'downloads', name: '下载', path: `${home}\\Downloads` }, { id: 'brain-antigravity', name: '产出目录 brain', path: brain }], drives: [{ name: 'C:', path: 'C:\\' }, { name: 'D:', path: 'D:\\' }], favorites: [] };
+      if (name === 'set_state') return Object.assign(S.state, args);
+      return {};
+    }
+    const tool = async (name, args) => ({ content: [{ type: 'text', text: `演示模式：${name} → ${args.path || ''}` }] });
+    return { call, tool };
+  })();
+
+  // ── boot ───────────────────────────────────────────────────
+  render();
+  (async () => {
+    if (Host.inFrame) {
+      try { await Host.connect({ name: 'win-explorer-locator-panel', version: VERSION }); }
+      catch (e) { S.error = `无法与 Antigravity 建立连接：${e.message}`; render(); return; }
+    } else {
+      S.state = { favorites: [], showHidden: false, folderDblClick: 'open', openTextWith: 'auto', sort: 'name' };
+    }
+    // The host delivers the entrypoint's tool-result right after connect; only fetch ourselves if it never comes.
+    if (Host.inFrame) {
+      for (let waited = 0; waited < 6000 && !S.gotResult; waited += 100) {
+        if (!S.gotInput && waited >= 800) break;   // host isn't sending a tool call for this view at all
+        await new Promise(r => setTimeout(r, 100));
+      }
+      if (S.gotResult) return;
+    }
+    setTimeout(async () => {
+      if (Host.connected && !S.state.version) S.state = await call('get_state').catch(() => S.state);
+      if (!S.locations.quick.length) await loadLocations().catch(() => {});
+      if (!S.convLoaded && !S.listing) await loadConversations();
+      else render();
+    }, 0);
+  })();
+})();
+</script>
+</body>
+</html>
