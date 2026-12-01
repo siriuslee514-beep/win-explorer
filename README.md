@@ -17,9 +17,10 @@ Antigravity 的 Agent 写完文件后，对话里留下的只是一串无法直�
 
 ### 对话里的文件卡片
 
-- Agent 完成任务时调用 `attach_file_card`，在回复中插入一张文件列表卡片，显示文件图标、名称、完整路径和大小。
+- Agent 完成任务时调用 `attach_file_card`，在回复中插入一张文件列表卡片。标题下方只显示一次共同的文件夹和统计（如「3 个文件 · 1 新建 · 2 修改」），每行只显示文件名、相对路径、大小和修改时间；Agent 的产出文件显示它的摘要，不显示 UUID 路径。
+- Agent 用 `created` / `modified` 参数告诉卡片哪些文件是新建的、哪些是改过的，对应的行会标上「新建」「修改」。
 - **双击**某一行：资源管理器打开所在目录并选中该文件。**单击文件名**：在 Antigravity 侧栏中预览。
-- 每行有「定位」「打开」「路径」三个按钮，操作成功后该行会闪一下绿色；不存在的路径会被标记出来。
+- 「定位」「打开」「复制路径」平时收起，鼠标移到行上、选中或用键盘聚焦时才出现，让卡片保持安静；触屏设备上始终显示。操作成功后该行会闪一下绿色，不存在的路径会被标记出来。
 - 插件带有一条常驻规则（`rules/AGENTS.md`），Agent 产出文件后会自动附上卡片，不需要每次提醒。
 
 ### 侧边栏「文件定位」
@@ -89,7 +90,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 | 工具 | 可见性 | 作用 |
 | --- | --- | --- |
-| `attach_file_card` | 模型 | 在消息流中渲染文件卡片（`ui://win-explorer/file-card.html`）。参数 `paths` / `directory` / `conversation_id` / `title` / `base_dir`，全部可选；都不传时展示**当前会话**的产出（无法识别时为最近会话）；`conversation_id: "recent"` 展示所有会话里最近的产出 |
+| `attach_file_card` | 模型 | 在消息流中渲染文件卡片（`ui://win-explorer/file-card.html`）。参数 `created`（标「新建」）/ `modified`（标「修改」）/ `paths` / `directory` / `conversation_id` / `title` / `base_dir`，全部可选；都不传时展示**当前会话**的产出（无法识别时为最近会话）；`conversation_id: "recent"` 展示所有会话里最近的产出 |
 | `open_locator_panel` | 模型 + 入口 | 侧边栏 / 全局「文件定位」视图（`ui://win-explorer/locator-panel.html`），声明了 `aux_pane` 和 `global` 两个 entrypoint |
 | `select_in_explorer` | 模型 + 界面 | `explorer.exe /select,"<path>"` |
 | `open_path` | 模型 + 界面 | 按上面的策略打开文件或文件夹 |

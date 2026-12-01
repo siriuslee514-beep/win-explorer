@@ -10,16 +10,20 @@
   body { padding: 1px; }
   .card { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; box-shadow: var(--_shadow); }
 
-  .head { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 7px 10px 7px 14px; border-bottom: 1px solid var(--line); }
-  .title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+  .head { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--line); }
+  .title-wrap { min-width: 0; flex: 1; }
+  .title-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .title { font-weight: 650; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .head .tag { cursor: help; }
+  .head .tag { cursor: help; flex: none; }
+  .sub-line { display: flex; align-items: center; gap: 5px; margin-top: 2px; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .sub-line svg { width: 13px; height: 13px; }
+  .folder-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .stats { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--faint); }
   .head .btn.outline { height: 26px; padding: 0 10px; flex: none; }
-  .head .btn .short { display: none; }
 
   .row {
-    display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px;
-    padding: 6px 10px 6px 14px; border-top: 1px solid var(--line); cursor: default; user-select: none; outline: none;
+    display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; column-gap: 10px;
+    min-height: 46px; padding: 6px 10px 6px 14px; border-top: 1px solid var(--line); cursor: default; user-select: none; outline: none;
   }
   .row:first-child { border-top: 0; }
   .row:hover { background: var(--hover); }
@@ -31,10 +35,19 @@
   .name:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
   .row.missing .name { cursor: default; color: var(--muted); text-decoration: none; }
   .row.missing .ficon { opacity: .7; }
-  .size { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; min-width: 54px; text-align: right; white-space: nowrap; }
-  .actions { display: flex; gap: 2px; }
-  .actions .btn { height: 23px; padding: 0 8px; }
-  .btn.busy { opacity: .55; pointer-events: none; }
+  .line2 { margin-top: 1px; }
+  .summary { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Right column: size + time at rest; actions on hover / selection / keyboard focus. */
+  .side { display: flex; justify-content: flex-end; min-width: 64px; }
+  .info { font-size: 11px; line-height: 1.35; color: var(--faint); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .actions { display: none; align-items: center; gap: 2px; }
+  .actions .btn { height: 24px; padding: 0 8px; }
+  .actions .icon-btn { width: 24px; height: 24px; }
+  .row:hover .actions, .row.sel .actions, .row:focus-within .actions { display: flex; }
+  .row:hover .info, .row.sel .info, .row:focus-within .info { display: none; }
+  @media (hover: none) { .actions { display: flex; } .info { display: none; } }
+  .btn.busy, .icon-btn.busy { opacity: .55; pointer-events: none; }
 
   .skeleton .bar { height: 9px; border-radius: 4px; background: var(--bg3); animation: pulse 1.2s ease-in-out infinite; }
   .skeleton .bar + .bar { margin-top: 6px; width: 70%; }
@@ -46,25 +59,20 @@
   .empty { padding: 18px 14px; color: var(--muted); font-size: 12.5px; }
   .empty.err { color: var(--danger); white-space: pre-wrap; }
 
-  @media (max-width: 560px) { .size { display: none; } .row { grid-template-columns: 20px minmax(0, 1fr) auto; } }
-  @media (max-width: 470px) { .head .btn .long { display: none; } .head .btn .short { display: inline; } .head .tag { display: none; } }
-  @media (max-width: 400px) {
-    .actions { display: none; }
-    .row:hover .actions, .row.sel .actions { display: flex; }
-    .row { grid-template-columns: 20px minmax(0, 1fr) auto; }
-  }
+  @media (max-width: 420px) { .head .tag { display: none; } .stats { display: none; } }
 </style>
 </head>
 <body>
 <div class="card" id="root" aria-busy="true">
   <header class="head">
     <div class="title-wrap">
-      <span class="title" id="title">正在加载文件…</span>
-      <span class="tag info" id="badge" title="双击任意一行：在资源管理器中弹出并选中该文件&#10;单击文件名：在 Antigravity 中预览">双击定位</span>
+      <div class="title-line">
+        <span class="title" id="title">正在加载文件…</span>
+        <span class="tag info" id="badge" title="双击任意一行：在资源管理器中弹出并选中该文件&#10;单击文件名：在 Antigravity 中预览&#10;鼠标移到行上：定位 / 打开 / 复制路径">双击定位</span>
+      </div>
+      <div class="sub-line" id="subLine" hidden></div>
     </div>
-    <button class="btn outline" id="openDir" disabled title="在资源管理器中打开这些文件所在的目录">
-      <span class="long">在资源管理器打开目录</span><span class="short">打开目录</span>
-    </button>
+    <button class="btn outline" id="openDir" disabled title="在资源管理器中打开这些文件所在的文件夹">打开文件夹</button>
   </header>
   <div class="rows" id="rows" role="listbox" aria-label="文件列表"></div>
   <footer class="foot" id="foot" hidden></footer>
@@ -83,28 +91,61 @@
   const S = { files: [], title: '', folder: null, state: {}, source: 'paths', loading: true, error: '', expanded: false, sel: -1, pending: [] };
 
   // ── rendering ──────────────────────────────────────────────
+  const STATUS = { new: ['new', '新建'], modified: ['mod', '修改'] };
+  const isOutput = () => S.source === 'artifacts' || S.source === 'recent';
+
+  /** Second line of a row: the Agent's summary for outputs, else the path relative to the card's folder. */
+  function secondLine(f) {
+    if (isOutput() && f.summary) return `<div class="line2 summary">${U.esc(f.summary)}</div>`;
+    if (S.source === 'recent' && f.conversationTitle) return `<div class="line2 summary">${U.esc(f.conversationTitle)}</div>`;
+    if (typeof f.relDir === 'string') {
+      if (!f.relDir) return '';
+      const sep = f.relDir.includes('/') && !f.relDir.includes('\\') ? '/' : '\\';
+      return `<div class="line2 path"><bdi>${U.esc(f.relDir + sep)}</bdi></div>`;
+    }
+    return `<div class="line2 path"><bdi>${U.esc(f.dir || f.path)}</bdi></div>`;
+  }
+
   function rowHtml(f, i) {
     const kind = Icons.kindOf(f);
     const missing = f.exists === false;
     const tip = [f.path, f.summary, missing ? '（文件不存在）' : '双击：在资源管理器中定位 · 单击文件名：预览'].filter(Boolean).join('\n');
-    const size = f.isDir ? '文件夹' : missing ? '' : U.size(f.size);
+    const status = STATUS[f.status];
+    const info = missing ? '' : `${U.esc(f.isDir ? '文件夹' : U.size(f.size))}<br>${U.esc(U.time(f.mtime))}`;
     return `<div class="row${missing ? ' missing' : ''}${i === S.sel ? ' sel' : ''}" role="option" tabindex="${i === Math.max(S.sel, 0) ? 0 : -1}" data-i="${i}" title="${U.esc(tip)}" aria-selected="${i === S.sel}">
       <span class="ficon">${Icons.file(kind)}</span>
       <div class="meta">
-        <div class="line1"><span class="name" data-act="preview">${U.esc(f.name)}</span>${missing ? '<span class="tag warn">不存在</span>' : ''}</div>
-        <div class="path"><bdi>${U.esc(f.path)}</bdi></div>
+        <div class="line1"><span class="name" data-act="preview">${U.esc(f.name)}</span>${status ? `<span class="tag ${status[0]}">${status[1]}</span>` : ''}${missing ? '<span class="tag warn">不存在</span>' : ''}</div>
+        ${secondLine(f)}
       </div>
-      <span class="size">${U.esc(size)}</span>
-      <div class="actions">
-        <button class="btn primary" data-act="reveal" title="在资源管理器中弹出并选中">定位</button>
-        <button class="btn" data-act="open" title="${f.isDir ? '在资源管理器中打开文件夹' : '用合适的应用打开'}"${missing ? ' disabled' : ''}>打开</button>
-        <button class="btn" data-act="copy" title="复制完整路径">路径</button>
+      <div class="side">
+        <span class="info">${info}</span>
+        <div class="actions">
+          <button class="btn primary" data-act="reveal" title="在资源管理器中弹出并选中">定位</button>
+          <button class="btn" data-act="open" title="${f.isDir ? '在资源管理器中打开文件夹' : '用合适的应用打开'}"${missing ? ' disabled' : ''}>打开</button>
+          <button class="icon-btn" data-act="copy" title="复制完整路径" aria-label="复制完整路径">${Icons.ui.copy}</button>
+        </div>
       </div>
     </div>`;
   }
 
+  /** "📁 win-explorer · 3 个文件 · 1 新建 · 2 修改" under the title. */
+  function renderSubLine() {
+    const el = $('subLine');
+    if (S.loading || S.error || !S.files.length) { el.hidden = true; return; }
+    const n = S.files.length;
+    const dirs = S.files.filter(f => f.isDir).length;
+    const count = (k) => S.files.filter(f => f.status === k).length;
+    const missing = S.files.filter(f => f.exists === false).length;
+    const stats = [dirs ? `${n} 项` : `${n} 个文件`, count('new') && `${count('new')} 新建`, count('modified') && `${count('modified')} 修改`, missing && `${missing} 个不存在`].filter(Boolean).join(' · ');
+    const label = !S.folder ? '' : S.source === 'artifacts' ? '会话产出目录' : S.source === 'recent' ? '产出目录' : U.basename(S.folder);
+    el.innerHTML = (label ? `${Icons.ui.folder}<span class="folder-name" title="${U.esc(S.folder)}">${U.esc(label)}</span><span class="stats">· ${U.esc(stats)}</span>` : `<span class="stats">${U.esc(stats)}</span>`);
+    el.hidden = false;
+  }
+
   function render() {
     renderBody();
+    renderSubLine();
     Host.resizeNow(); // don't wait for ResizeObserver: it stalls while the frame is off-screen
   }
 
@@ -124,7 +165,7 @@
     if (S.loading) {
       const n = Math.min(Math.max(S.pending.length, 2), 6);
       rows.innerHTML = Array.from({ length: n }, (_, i) => `<div class="row skeleton"><span class="ficon">${Icons.file('file')}</span>
-        <div class="meta">${S.pending[i] ? `<div class="line1"><span class="name">${U.esc(U.basename(S.pending[i]))}</span></div><div class="path"><bdi>${U.esc(S.pending[i])}</bdi></div>` : '<div class="bar"></div><div class="bar"></div>'}</div><span></span><span></span></div>`).join('');
+        <div class="meta">${S.pending[i] ? `<div class="line1"><span class="name">${U.esc(U.basename(S.pending[i]))}</span></div><div class="line2 path"><bdi>${U.esc(S.pending[i])}</bdi></div>` : '<div class="bar"></div><div class="bar"></div>'}</div><span></span></div>`).join('');
       foot.hidden = true;
       return;
     }
@@ -138,13 +179,12 @@
     const collapsed = S.files.length > COLLAPSE_AT && !S.expanded;
     const shown = collapsed ? S.files.slice(0, COLLAPSED_SHOW) : S.files;
     rows.innerHTML = shown.map(rowHtml).join('');
-    const missing = S.files.filter(f => f.exists === false).length;
-    if (collapsed || S.files.length > COLLAPSE_AT || missing) {
+    // Counts live in the header now; the footer only appears to expand / collapse long lists.
+    if (S.files.length > COLLAPSE_AT) {
       foot.hidden = false;
-      foot.innerHTML = `<span>${S.files.length} 项${missing ? ` · <span style="color:var(--danger)">${missing} 个不存在</span>` : ''}</span>` +
-        (S.files.length > COLLAPSE_AT ? `<button class="link-btn" id="toggleMore">${collapsed ? `展开其余 ${S.files.length - COLLAPSED_SHOW} 项` : '收起'}</button>` : '');
-      const t = $('toggleMore');
-      if (t) t.onclick = () => { S.expanded = !S.expanded; render(); };
+      foot.innerHTML = `<span>${collapsed ? `已显示 ${COLLAPSED_SHOW} / ${S.files.length} 项` : `共 ${S.files.length} 项`}</span>` +
+        `<button class="link-btn" id="toggleMore">${collapsed ? `展开其余 ${S.files.length - COLLAPSED_SHOW} 项` : '收起'}</button>`;
+      $('toggleMore').onclick = () => { S.expanded = !S.expanded; render(); };
     } else foot.hidden = true;
   }
 
@@ -276,11 +316,16 @@
   render();
   if (!Host.inFrame) {
     // Opened directly in a browser: show a demo so the layout can be checked without Antigravity.
-    const base = 'C:\\Users\\demo\\.gemini\\config\\plugins\\win-explorer';
-    const mk = (rel, size, extra = {}) => { const p = `${base}\\${rel}`; const name = U.basename(p); return { name, path: p, exists: true, isDir: false, size, ext: name.includes('.') ? name.split('.').pop() : '', ...extra }; };
-    applyResult({ structuredContent: { title: 'win-explorer 插件文件（双击即可在资源管理器中定位）', folder: base, files: [
-      mk('plugin.json', 606), mk('dist\\file-card.html', 38240), mk('dist\\locator-panel.html', 68890), mk('server\\index.mjs', 26419),
-      mk('rules\\AGENTS.md', 1024), mk('README.md', 714), mk('assets\\logo.svg', 1830), mk('报告 v1, 最终版.md', 0, { exists: false }),
+    const base = 'C:\\Users\\demo\\code\\win-explorer';
+    const now = Date.now();
+    const mk = (rel, size, minsAgo, extra = {}) => {
+      const p = `${base}\\${rel}`; const name = U.basename(p); const relDir = rel.includes('\\') ? rel.slice(0, rel.lastIndexOf('\\')) : '';
+      return { name, path: p, dir: relDir ? `${base}\\${relDir}` : base, relDir, exists: true, isDir: false, size, mtime: now - minsAgo * 60000, ext: name.includes('.') ? name.split('.').pop() : '', ...extra };
+    };
+    applyResult({ structuredContent: { title: '本次生成的文件', folder: base, files: [
+      mk('docs\\walkthrough.md', 4198, 1, { status: 'new' }), mk('src\\file-card.html', 38240, 1, { status: 'modified' }),
+      mk('server\\index.mjs', 49460, 3, { status: 'modified' }), mk('README.md', 15120, 12),
+      mk('报告 v1, 最终版.md', 0, 0, { exists: false }),
     ], state: { folderDblClick: 'open' } } });
     return;
   }

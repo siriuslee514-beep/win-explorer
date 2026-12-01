@@ -20,7 +20,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const SERVER_NAME = 'win-explorer';
 const IS_WIN = process.platform === 'win32';
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -758,14 +758,17 @@ const TOOLS = [
     name: 'attach_file_card',
     title: '在聊天中展示文件卡片',
     description:
-      '在当前回复的消息流中渲染一个可交互的文件卡片：双击任意一行即在 Windows 资源管理器中弹出并高亮选中该文件；行内有「定位 / 打开 / 路径」按钮。' +
-      '在你创建或修改了用户需要查看的交付文件（报告、文档、代码、图片、Artifact 等）之后调用一次，传入这些文件的绝对路径。' +
-      '不传 paths 时：传 directory 展示某个目录；都不传则展示当前会话（无法识别时为最近一次会话）在 brain 目录里的产出 (Artifacts)；' +
+      '在当前回复的消息流中渲染一个可交互的文件卡片：双击任意一行即在 Windows 资源管理器中弹出并高亮选中该文件；行内有「定位 / 打开 / 复制路径」操作。' +
+      '在你创建或修改了用户需要查看的交付文件（报告、文档、代码、图片、Artifact 等）之后调用一次：新建的文件放进 created，修改过的放进 modified，' +
+      '卡片会为它们标上「新建」「修改」；其余只需展示的文件放进 paths。' +
+      '三者都不传时：传 directory 展示某个目录；都不传则展示当前会话（无法识别时为最近一次会话）在 brain 目录里的产出 (Artifacts)；' +
       "conversation_id 传 'recent' 展示所有会话里最近的产出。",
     inputSchema: {
       type: 'object',
       properties: {
-        paths: { type: 'array', items: { type: 'string' }, description: `要展示的文件或文件夹。${PATH_DESC}` },
+        created: { type: 'array', items: { type: 'string' }, description: `本轮新建的文件，卡片上标记「新建」。${PATH_DESC}` },
+        modified: { type: 'array', items: { type: 'string' }, description: '本轮修改过的已有文件，卡片上标记「修改」。路径写法同 created。' },
+        paths: { type: 'array', items: { type: 'string' }, description: '其他要展示、但不标记状态的文件或文件夹。路径写法同 created。' },
         title: { type: 'string', description: '卡片标题，例如「本次生成的文件」。' },
         directory: { type: 'string', description: '展示该目录下的条目（不传 paths 时生效）。' },
         conversation_id: { type: 'string', description: "展示指定 Antigravity 会话的产出：会话 ID 或其前缀；'current' 当前会话；'latest' 最近会话；'recent' 所有会话中最近的产出文件。" },
@@ -912,22 +915,33 @@ function commonDir(files) {
 const handlers = {
   async attach_file_card(args = {}, ctx = {}) {
     const base = args.base_dir ? expandInput(args.base_dir) : undefined;
-    const paths = toPathList(args.paths);
+    // created → 「新建」, modified → 「修改」, paths → no tag. A file listed twice keeps its first status.
+    const entries = [
+      ...toPathList(args.created).map(raw => ({ raw, status: 'new' })),
+      ...toPathList(args.modified).map(raw => ({ raw, status: 'modified' })),
+      ...toPathList(args.paths).map(raw => ({ raw, status: null })),
+    ];
     let files = [];
     let title = typeof args.title === 'string' && args.title.trim() ? args.title.trim() : '';
     let source = 'paths';
     let conversation = null;
     let directory = null;
 
-    if (paths.length) {
+    if (entries.length) {
       const seen = new Set();
-      for (const raw of paths.slice(0, MAX_INLINE_PATHS)) {
+      for (const { raw, status } of entries.slice(0, MAX_INLINE_PATHS)) {
         let r;
-        try { r = await resolveFlexible(raw, base); } catch (e) { files.push({ name: raw, path: raw, exists: false, isDir: false, error: e.message }); continue; }
+        try { r = await resolveFlexible(raw, base); } catch (e) {
+          files.push({ name: raw, path: raw, exists: false, isDir: false, error: e.message, ...(status ? { status } : {}) });
+          continue;
+        }
         const key = r.path.toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
-        files.push(fileInfo(r.path, r.stat, r.path !== raw ? { input: raw } : {}));
+        const extra = {};
+        if (r.path !== raw) extra.input = raw;
+        if (status) extra.status = status;
+        files.push(fileInfo(r.path, r.stat, extra));
       }
     } else if (args.directory) {
       const r = await resolveFlexible(args.directory, base);
@@ -961,8 +975,18 @@ const handlers = {
       title = cd && files.length > 1 ? `${path.basename(cd) || cd} · ${files.length} 个文件` : files.length === 1 ? files[0].name : `${files.length} 个文件`;
     }
     const folder = conversation?.dir || directory?.path || commonDir(files.filter(f => f.exists));
+    // Path relative to the card's folder, so the card can show the folder once and short paths per row.
+    if (folder) {
+      for (const f of files) {
+        if (!f.dir) continue;
+        const rel = path.relative(folder, f.dir);
+        if (!rel.startsWith('..') && !path.isAbsolute(rel)) f.relDir = rel;
+      }
+    }
     const missing = files.filter(f => !f.exists);
-    const lines = files.slice(0, 40).map(f => `- ${f.path}${f.exists ? (f.isDir ? '  (文件夹)' : `  (${fmtSize(f.size)})`) : '  (不存在)'}`);
+    const tagText = { new: '新建', modified: '修改' };
+    const lines = files.slice(0, 40).map(f =>
+      `- ${f.path}${f.status ? `  [${tagText[f.status]}]` : ''}${f.exists ? (f.isDir ? '  (文件夹)' : `  (${fmtSize(f.size)})`) : '  (不存在)'}`);
     const more = files.length > 40 ? `\n…另有 ${files.length - 40} 项` : '';
     const text =
       `已在消息中展示文件卡片「${title}」，共 ${files.length} 项（用户双击即可在资源管理器中定位）：\n${lines.join('\n')}${more}` +

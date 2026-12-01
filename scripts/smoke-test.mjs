@@ -138,6 +138,11 @@ try {
     check('Antigravity _meta conversation_id → this conversation', real.structuredContent.conversation?.id === convId && real.structuredContent.conversation?.current === true);
   }
   const freshId = '12345678-90ab-4cde-8f01-23456789abcd';
+  // created / modified → status tags; relative directory for the card's "folder once" layout.
+  const tagged = (await call('attach_file_card', { created: [mdFile], modified: [jsonFile], paths: [mdFile] })).structuredContent;
+  const taggedFile = n => tagged.files.find(f => f.name === n);
+  check('created / modified → status tags (duplicate keeps first status)', tagged.files.length === 2 && taggedFile(path.basename(mdFile))?.status === 'new' && taggedFile(path.basename(jsonFile))?.status === 'modified');
+  check('relDir relative to the card folder', tagged.files.every(f => f.relDir === ''), `folder ${tagged.folder}`);
   const fresh = await rpc('tools/call', { name: 'attach_file_card', arguments: {}, _meta: { 'antigravity.google/conversation_id': freshId, 'antigravity.google/artifacts_dir': path.join(brainDir, freshId) } });
   check('new conversation without artifacts → empty card, not another conversation', fresh.structuredContent.conversation?.id === freshId && fresh.structuredContent.files.length === 0, fresh.structuredContent.title);
   await new Promise(r => setTimeout(r, 200));

@@ -2,7 +2,7 @@
   "name": "win-explorer",
   "displayName": "Windows 文件定位",
   "description": "Windows 上的 Antigravity 文件助手：把 Agent 产出的文件变成可双击的列表，一键在资源管理器中选中；按会话标题浏览产出目录，按文件类型选择合适的打开方式，正确处理中文和空格路径。无需安装 Node.js。",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": { "name": "sorenli", "url": "https://github.com/siriuslee514-beep" },
   "repository": "https://github.com/siriuslee514-beep/win-explorer",
   "logo": "assets/logo.svg",

@@ -106,11 +106,20 @@ svg { display: block; flex: none; }
 .tag.info { background: var(--accent-bg); color: var(--accent); }
 .tag.warn { background: rgba(197, 34, 31, .1); color: var(--danger); }
 .tag.muted { background: var(--bg3); color: var(--muted); }
-.tag.ok { background: var(--flash); color: var(--success); }
+.tag.ok, .tag.new { background: var(--flash); color: var(--success); }
+.tag.mod { background: var(--warn-bg); color: var(--warn); }
 
-/* Brief green pulse on the row an action just succeeded on. */
-:root { --flash: var(--color-background-success, rgba(24, 128, 56, .16)); }
-:root[data-theme="dark"] { --flash: var(--color-background-success, rgba(129, 201, 149, .2)); }
+/* Brief green pulse on the row an action just succeeded on; amber for "modified" tags. */
+:root {
+  --flash: var(--color-background-success, rgba(24, 128, 56, .16));
+  --warn: var(--color-text-warning, #a35a00);
+  --warn-bg: var(--color-background-warning, rgba(227, 116, 0, .13));
+}
+:root[data-theme="dark"] {
+  --flash: var(--color-background-success, rgba(129, 201, 149, .2));
+  --warn: var(--color-text-warning, #fdd663);
+  --warn-bg: var(--color-background-warning, rgba(253, 214, 99, .16));
+}
 .row.flash { animation: row-flash .9s ease-out; }
 @keyframes row-flash { from { background-color: var(--flash); } }
 

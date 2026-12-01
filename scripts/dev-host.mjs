@@ -96,7 +96,7 @@ const HOST_PAGE = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"
     <p class="bubble">好的，以下是本次生成的文件：</p>
     <div id="inlineHost"></div>
     <div id="pill"></div>
-    <details style="margin-top:12px"><summary style="cursor:pointer;color:var(--muted)">attach_file_card 参数（每行一个路径）</summary><textarea id="paths"></textarea></details>
+    <details style="margin-top:12px"><summary style="cursor:pointer;color:var(--muted)">attach_file_card 参数（每行一个路径；行首 + 表示新建，~ 表示修改）</summary><textarea id="paths"></textarea></details>
   </section>
   <aside class="pane"><div class="tab">侧边栏 · 文件定位（open_locator_panel）</div><div id="paneHost" style="flex:1;display:flex"></div></aside>
   <div id="log"></div>
@@ -135,8 +135,9 @@ async function mount(host, { uri, tool, args, inline }) {
   iframe.srcdoc = content.text.replace(/<head([^>]*)>/i, '<head$1>' + csp);
   host.appendChild(iframe);
   const view = { iframe, inline, tool, args };
+  for (let i = views.length - 1; i >= 0; i--) if (!views[i].iframe.isConnected) views.splice(i, 1); // drop replaced frames
   views.push(view);
-  const post = m => { log('host→' + (inline ? 'inline' : 'pane'), m); iframe.contentWindow.postMessage(m, '*'); };
+  const post = m => { if (!iframe.isConnected) return; log('host→' + (inline ? 'inline' : 'pane'), m); iframe.contentWindow.postMessage(m, '*'); };
   const reply = (id, result) => post({ jsonrpc: '2.0', id, result });
   const replyErr = (id, code, message) => post({ jsonrpc: '2.0', id, error: { code, message } });
   view.post = post;
@@ -183,12 +184,13 @@ async function mount(host, { uri, tool, args, inline }) {
 }
 function inlineArgs() {
   const v = document.getElementById('paths').value.split(/\\n/).map(s => s.trim()).filter(Boolean);
-  return { paths: v, title: '本次生成的文件' };
+  const pick = mark => v.filter(s => s.startsWith(mark)).map(s => s.slice(1).trim());
+  return { created: pick('+'), modified: pick('~'), paths: v.filter(s => !s.startsWith('+') && !s.startsWith('~')), title: '本次生成的文件' };
 }
 document.getElementById('paths').value = [
-  FIXTURES + '\\\\报告 v1, 最终版.md',
-  'file:///' + (FIXTURES + '\\\\data (copy) 100%.json').replace(/\\\\/g, '/').split('/').map((s, i) => i ? encodeURIComponent(s) : s).join('/'),
-  FIXTURES.replace(/\\\\/g, '/') + '/index.mjs:3',
+  '+ ' + FIXTURES + '\\\\报告 v1, 最终版.md',
+  '~ file:///' + (FIXTURES + '\\\\data (copy) 100%.json').replace(/\\\\/g, '/').split('/').map((s, i) => i ? encodeURIComponent(s) : s).join('/'),
+  '~ ' + FIXTURES.replace(/\\\\/g, '/') + '/index.mjs:3',
   FIXTURES + '\\\\截图 2026-11-27.png',
   FIXTURES + '\\\\子文件夹',
   FIXTURES + '\\\\不存在.txt',
